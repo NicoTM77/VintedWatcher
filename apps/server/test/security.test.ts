@@ -55,7 +55,36 @@ describe('attacks from outside', () => {
       all.push(...(await Promise.all(burst)).map((r) => r.status))
     }
     expect(count(all)[401]).toBeLessThanOrEqual(11)
-    expect((await c.login()).status).toBe(429)
+    const refused = await c.login()
+    expect([refused.status, refused.body.code]).toEqual([429, 'TOO_MANY_ATTEMPTS'])
+  }, 60_000)
+
+  it('limits requests to the login per address, without blocking others', async () => {
+    const { t, client: c } = await startSignedIn({ TRUSTED_PROXIES: '127.0.0.1' })
+    running = t
+    const from = (ip: string, url: string, method: 'GET' | 'POST' = 'GET') =>
+      t.app.inject({
+        method,
+        url,
+        headers: { origin: t.config.origin, 'x-forwarded-for': ip },
+        ...(method === 'POST' ? { payload: {} } : {}),
+      })
+    const acknowledge = '/api/v1/login-notices/acknowledge'
+    for (const [url, method, usual] of [
+      ['/api/auth/passkey/list-user-passkeys', 'GET', 401],
+      ['/api/auth/sign-out', 'POST', 200],
+      [acknowledge, 'POST', 401],
+    ] as const) {
+      const all: number[] = []
+      // One IPv6 user has a whole network of addresses, which count as one.
+      for (let i = 0; i < 310; i++) all.push((await from(`2001:db8::${i + 1}`, url, method)).statusCode)
+      expect(count(all), url).toEqual({ [usual]: 300, 429: 10 })
+      const refused = await from('2001:db8::1', url, method)
+      expect(refused.json()).toEqual({ code: 'TOO_MANY_REQUESTS' })
+      expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0)
+      expect((await from('192.0.2.9', url, method)).statusCode).toBe(usual)
+    }
+    expect((await c.post(acknowledge, {})).status).toBe(200)
   }, 60_000)
 
   it('leaves room for others while one address tries a lot', async () => {

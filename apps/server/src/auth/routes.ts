@@ -43,6 +43,11 @@ const passwordPaths = new Set([
   '/change-password',
 ])
 
+interface LoginRequest {
+  Params: { '*': string }
+  Body: Record<string, unknown> | undefined
+}
+
 /** What Better Auth answered. */
 interface Answer {
   ok: boolean
@@ -54,6 +59,12 @@ interface Answer {
 
 /** Longer than a code of the authenticator app is accepted. */
 const CODE_REMEMBERED = 2 * 60_000
+
+/**
+ * Each of these requests reads the session from the database, even for strangers. Far more than a person
+ * needs, so that the owner is not refused when several people share an address.
+ */
+const limited = { config: { rateLimit: { max: 300, timeWindow: 60_000 } } }
 
 const DEVICE_COOKIE = 'vw_device'
 const deviceOf = (req: FastifyRequest) =>
@@ -208,95 +219,93 @@ export function registerAuth(app: FastifyInstance, { config, db, auth, limiter }
     return reply.code(201).send({ ok: true })
   })
 
-  app.route<{ Params: { '*': string }; Body: Record<string, unknown> | undefined }>({
-    method: ['GET', 'POST'],
-    url: '/api/auth/*',
-    handler: async (req, reply) => {
-      const path = `/${req.params['*']}`
-      const route = Object.hasOwn(authRoutes, path) ? authRoutes[path] : undefined
-      if (!route || route.method !== req.method) return reply.code(404).send({ code: 'NOT_FOUND' })
+  const login = async (req: FastifyRequest<LoginRequest>, reply: FastifyReply) => {
+    const path = `/${req.params['*']}`
+    const route = Object.hasOwn(authRoutes, path) ? authRoutes[path] : undefined
+    if (!route || route.method !== req.method) return reply.code(404).send({ code: 'NOT_FOUND' })
 
-      const before = await loadSession(req)
-      if (route.access !== 'public') {
-        if (!before) return reply.code(401).send({ code: 'UNAUTHENTICATED' })
-        const allowed = before.access === 'full' || (before.access === 'enroll' && route.access === 'enroll')
-        if (!allowed) return reply.code(403).send({ code: 'SECOND_FACTOR_REQUIRED', access: before.access })
-        if (route.fresh && !before.fresh) return reply.code(403).send({ code: 'LOGIN_AGAIN' })
+    const before = await loadSession(req)
+    if (route.access !== 'public') {
+      if (!before) return reply.code(401).send({ code: 'UNAUTHENTICATED' })
+      const allowed = before.access === 'full' || (before.access === 'enroll' && route.access === 'enroll')
+      if (!allowed) return reply.code(403).send({ code: 'SECOND_FACTOR_REQUIRED', access: before.access })
+      if (route.fresh && !before.fresh) return reply.code(403).send({ code: 'LOGIN_AGAIN' })
+    }
+
+    const body = { ...(req.body ?? {}) }
+    for (const field of forbiddenBodyFields) delete body[field]
+    if (path === '/change-password') body.revokeOtherSessions = true
+
+    const headers = authHeaders(req)
+    if (before) headers.set(AUTH_METHOD_HEADER, before.method)
+    const call = async (): Promise<Answer> => {
+      const response = await auth.handler(
+        new Request(`${config.origin}/api/auth${path}`, {
+          method: route.method,
+          headers,
+          ...(route.method === 'POST' ? { body: JSON.stringify(body) } : {}),
+        }),
+      )
+      return {
+        ok: response.ok,
+        status: response.status,
+        text: await response.text(),
+        type: response.headers.get('content-type'),
+        cookies: response.headers.getSetCookie(),
       }
+    }
+    const loginMethod = loginPaths[path]
+    // With an existing session this endpoint confirms a new authenticator app instead of a login.
+    const enrolling = path === '/two-factor/verify-totp' && before !== null
+    const wrongPassword = (a: Answer) => !a.ok && a.text.includes('"INVALID_PASSWORD"')
+    const checksPassword = passwordPaths.has(path)
+    const run =
+      path === '/two-factor/verify-totp' && !enrolling
+        ? () => onlyOnce(String(body.code).replace(/\D/g, ''), call)
+        : call
+    const answer =
+      loginMethod || checksPassword
+        ? await guarded(req, reply, run, checksPassword ? wrongPassword : (a) => !a.ok && a.status < 500)
+        : await run()
+    if (answer === null) return reply
 
-      const body = { ...(req.body ?? {}) }
-      for (const field of forbiddenBodyFields) delete body[field]
-      if (path === '/change-password') body.revokeOtherSessions = true
-
-      const headers = authHeaders(req)
-      if (before) headers.set(AUTH_METHOD_HEADER, before.method)
-      const call = async (): Promise<Answer> => {
-        const response = await auth.handler(
-          new Request(`${config.origin}/api/auth${path}`, {
-            method: route.method,
-            headers,
-            ...(route.method === 'POST' ? { body: JSON.stringify(body) } : {}),
-          }),
+    const { ok, status, text, type, cookies = [] } = answer
+    if (checksPassword && wrongPassword(answer)) await record(req, 'login_failure', 'password')
+    if (loginMethod) {
+      // Signing in replaces the session this browser had before.
+      if (ok && before && !enrolling) await db.delete(sessionTable).where(eq(sessionTable.id, before.id))
+      if (!ok && status < 500) {
+        if (!enrolling) await record(req, 'login_failure', loginMethod)
+      } else if (ok && enrolling) {
+        limiter.success(req.ip)
+        if (!before.totpEnabled) await record(req, 'totp_enabled')
+      } else if (ok && loginMethod === 'password' && (await needsSecondFactor(text))) {
+        // Not a login yet: the device does not become known and the slowdown stays.
+        await record(req, 'password_accepted', 'password')
+      } else if (ok) {
+        limiter.success(req.ip)
+        const device = deviceOf(req) ?? newDeviceId()
+        cookies.push(
+          `${DEVICE_COOKIE}=${device}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax${config.isHttps ? '; Secure' : ''}`,
         )
-        return {
-          ok: response.ok,
-          status: response.status,
-          text: await response.text(),
-          type: response.headers.get('content-type'),
-          cookies: response.headers.getSetCookie(),
-        }
+        await record(req, 'login_success', loginMethod, device)
       }
-      const loginMethod = loginPaths[path]
-      // With an existing session this endpoint confirms a new authenticator app instead of a login.
-      const enrolling = path === '/two-factor/verify-totp' && before !== null
-      const wrongPassword = (a: Answer) => !a.ok && a.text.includes('"INVALID_PASSWORD"')
-      const checksPassword = passwordPaths.has(path)
-      const run =
-        path === '/two-factor/verify-totp' && !enrolling
-          ? () => onlyOnce(String(body.code).replace(/\D/g, ''), call)
-          : call
-      const answer =
-        loginMethod || checksPassword
-          ? await guarded(req, reply, run, checksPassword ? wrongPassword : (a) => !a.ok && a.status < 500)
-          : await run()
-      if (answer === null) return reply
-
-      const { ok, status, text, type, cookies = [] } = answer
-      if (checksPassword && wrongPassword(answer)) await record(req, 'login_failure', 'password')
-      if (loginMethod) {
-        // Signing in replaces the session this browser had before.
-        if (ok && before && !enrolling) await db.delete(sessionTable).where(eq(sessionTable.id, before.id))
-        if (!ok && status < 500) {
-          if (!enrolling) await record(req, 'login_failure', loginMethod)
-        } else if (ok && enrolling) {
-          limiter.success(req.ip)
-          if (!before.totpEnabled) await record(req, 'totp_enabled')
-        } else if (ok && loginMethod === 'password' && (await needsSecondFactor(text))) {
-          // Not a login yet: the device does not become known and the slowdown stays.
-          await record(req, 'password_accepted', 'password')
-        } else if (ok) {
-          limiter.success(req.ip)
-          const device = deviceOf(req) ?? newDeviceId()
-          cookies.push(
-            `${DEVICE_COOKIE}=${device}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax${config.isHttps ? '; Secure' : ''}`,
-          )
-          await record(req, 'login_success', loginMethod, device)
-        }
-      } else if (ok && path === '/sign-out') {
-        if (before) await record(req, 'logout')
-      } else if (ok && changeEvents[path]) {
-        await record(req, changeEvents[path])
-        if (path === '/passkey/verify-registration' && before?.method === 'password') {
-          // The passkey was just used on this device, so the session counts as signed in with it.
-          await db.update(sessionTable).set({ authMethod: 'passkey' }).where(eq(sessionTable.id, before.id))
-        }
+    } else if (ok && path === '/sign-out') {
+      if (before) await record(req, 'logout')
+    } else if (ok && changeEvents[path]) {
+      await record(req, changeEvents[path])
+      if (path === '/passkey/verify-registration' && before?.method === 'password') {
+        // The passkey was just used on this device, so the session counts as signed in with it.
+        await db.update(sessionTable).set({ authMethod: 'passkey' }).where(eq(sessionTable.id, before.id))
       }
+    }
 
-      reply.code(status)
-      if (cookies.length > 0) reply.header('set-cookie', cookies)
-      return reply.type(type ?? 'application/json').send(text)
-    },
-  })
+    reply.code(status)
+    if (cookies.length > 0) reply.header('set-cookie', cookies)
+    return reply.type(type ?? 'application/json').send(text)
+  }
+  app.get<LoginRequest>('/api/auth/*', limited, login)
+  app.post<LoginRequest>('/api/auth/*', limited, login)
 
   app.get('/api/v1/me', async (req, reply) => {
     const current = await loadSession(req)
@@ -355,7 +364,7 @@ export function registerAuth(app: FastifyInstance, { config, db, auth, limiter }
     return loginNotices(db)
   })
 
-  app.post('/api/v1/login-notices/acknowledge', async (req, reply) => {
+  app.post('/api/v1/login-notices/acknowledge', limited, async (req, reply) => {
     if (!(await requireFull(req, reply))) return reply
     await acknowledgeNotices(db)
     return { ok: true }

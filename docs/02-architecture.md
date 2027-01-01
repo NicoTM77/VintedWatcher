@@ -84,6 +84,7 @@ An installation may be reachable from the internet, so the login page is treated
 - Second factor: passkeys, or a password plus a code from an authenticator app (TOTP). Single-use recovery codes are issued during setup.
 - `REQUIRE_2FA` is on by default. It can be turned off for testing. The app then shows a permanent warning.
 - Repeated failures slow down further attempts, per address and for the account. An address is refused after 10 failures in 15 minutes, no matter whether they come one after the other or at the same time, and may have 4 unfinished attempts at most. The account is never locked completely, so an attacker cannot lock out the owner.
+- An address can send at most 300 requests per minute to each part of the login, whether they are failures or not.
 - A code of the authenticator app works for one login only.
 - Password checks inside a session, such as for changing the password, have the same limits. A stolen session cannot be used to guess the password.
 - After 10 wrong authenticator codes in a row, codes are refused for 15 minutes. Only someone who knows the password can trigger this, and passkeys keep working.

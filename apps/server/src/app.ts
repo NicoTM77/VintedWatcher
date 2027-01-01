@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import helmet from '@fastify/helmet'
+import rateLimit from '@fastify/rate-limit'
 import fastifyStatic from '@fastify/static'
 import type { AppStatus } from '@vw/shared'
 import { sql } from 'drizzle-orm'
@@ -58,7 +59,7 @@ export async function buildApp(config: Config, db: Db, outgoing: Http = http, to
       req.log.warn(
         { from: req.socket.remoteAddress },
         'A request came through a proxy, but TRUSTED_PROXIES is empty. All visitors count as one address, ' +
-          'so strangers can block your password login. If "from" is your own proxy, set TRUSTED_PROXIES to it.',
+          'so strangers can block your login. If "from" is your own proxy, set TRUSTED_PROXIES to it.',
       )
     }
     if (isApi(req)) reply.header('cache-control', 'no-store')
@@ -105,6 +106,11 @@ export async function buildApp(config: Config, db: Db, outgoing: Http = http, to
     }
   })
 
+  // Only for the places that ask for it. Guessing of secrets has its own, much lower limits.
+  await app.register(rateLimit, {
+    global: false,
+    errorResponseBuilder: () => new Problem(429, 'TOO_MANY_REQUESTS'),
+  })
   const { requireFull, requireFresh } = registerAuth(app, {
     config,
     db,

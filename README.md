@@ -77,7 +77,7 @@ docker compose up -d
 
 - Set `PUBLIC_URL` to the `https://` address and forward it to `127.0.0.1:3000`.
 - The proxy must allow uploads of 20 MB, for example `client_max_body_size 20m` in nginx.
-- The proxy must pass on `X-Forwarded-For`. Set `TRUSTED_PROXIES` to the address the app sees the proxy under, otherwise the login history shows the proxy and all visitors share one limit for failed logins. Strangers could then block your login with the password. The app writes a warning to the log if this is missing.
+- The proxy must pass on `X-Forwarded-For`. Set `TRUSTED_PROXIES` to the address the app sees the proxy under, otherwise the login history shows the proxy and all visitors share one limit for failed logins. Strangers could then block your login. The app writes a warning to the log if this is missing.
 - Keep `LISTEN` on `127.0.0.1`, so that nobody can reach the app past the proxy, and keep `REQUIRE_2FA` on.
 - A general limit for requests per visitor belongs into the proxy, for example `limit_req` in nginx.
 - A passkey belongs to one domain. After a change of domain, sign in with the authenticator app or reset the login.
