@@ -98,6 +98,12 @@ An installation may be reachable from the internet, so the login page is treated
 - An `http://` address is refused at startup unless it is `localhost` or `ALLOW_HTTP=true` is set. That setting is for testing in a trusted network, because passwords and receipts travel unencrypted.
 - A passkey belongs to one domain. Passkeys created during local testing do not work on the production domain.
 
+### Installation as an app
+
+- On an iPhone the page is added in Safari, on Android in Chrome. The settings explain the steps or offer a button, depending on the browser.
+- Only the program is stored on the device, never records or receipts. Without a connection to the server the app shows no data.
+- A new version is loaded in the background. A notice then offers to reload, because reloading on its own would lose what is being typed.
+
 ### Login history
 
 - The `auth_event` table records successful and failed logins, logouts, changes to login methods and ended sessions, with time, method, IP address and browser.
@@ -113,6 +119,7 @@ An installation may be reachable from the internet, so the login page is treated
 - Link import only contacts an allowlist of hosts. See [04-link-import.md](04-link-import.md#limits-on-outgoing-requests).
 - Shipping labels and receipts contain names and addresses. They are never logged or sent to other services.
 - The container runs as a non-root user with a read-only root file system. Only `/data`, `/backup` and a temporary directory are writable.
+- CodeQL checks the program and the pipeline for security problems on every push and once a week. Results appear in the Security tab of the repository.
 - The project uses AGPL-3.0, so the interface links to its source code.
 
 ## Backup

@@ -1,11 +1,11 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
-import type { ProofFile, TableRow } from '@vw/shared'
-import { ExternalLink } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { queries } from '../api.ts'
+import { type ExportFormat, exportFormats, type ProofFile, type TableRow } from '@vw/shared'
+import { Download, ExternalLink, LoaderCircle, Share } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
+import { api, type Filters, queries } from '../api.ts'
 import { useI18n } from '../i18n.tsx'
-import { Button, Card, LoadError, Loading } from '../ui.tsx'
+import { Button, Card, Dialog, ErrorText, LoadError, Loading } from '../ui.tsx'
 import { Badge, muted, PageTitle, PrivateBadge, SearchField, StatusFilter } from './common.tsx'
 import { ScopeFilter } from './items.tsx'
 import { countsOf } from './list.tsx'
@@ -25,9 +25,22 @@ export function TablePage() {
   const list = useInfiniteQuery(queries.table(filters))
   const filter = (changes: object) => navigate({ search: (old) => ({ ...old, ...changes }), replace: true })
   const rows = list.data?.pages.flatMap((page) => page.rows) ?? []
+  const [exporting, setExporting] = useState(false)
   return (
     <div className="space-y-4">
-      <PageTitle title={t.table} />
+      <PageTitle title={t.table}>
+        <Button look="secondary" disabled={!list.data?.pages[0]?.total} onClick={() => setExporting(true)}>
+          <Download size={18} aria-hidden />
+          {t.exporting.button}
+        </Button>
+      </PageTitle>
+      {exporting && (
+        <ExportDialog
+          filters={filters}
+          count={list.data?.pages[0]?.total ?? 0}
+          onClose={() => setExporting(false)}
+        />
+      )}
       <div className="flex gap-2 md:max-w-xl">
         <SearchField value={filters.q ?? ''} onSearch={(q) => filter({ q: q || undefined })} />
         <ScopeFilter value={filters.scope} onChange={(scope) => filter({ scope })} />
@@ -63,6 +76,87 @@ export function TablePage() {
         </>
       )}
     </div>
+  )
+}
+
+/** Saves everything that matches the filters, not only the rows that are already loaded. */
+function ExportDialog({ filters, count, onClose }: { filters: Filters; count: number; onClose: () => void }) {
+  const { t } = useI18n()
+  const [abort] = useState(() => new AbortController())
+  // Closing the window also stops the download.
+  const close = () => {
+    abort.abort()
+    onClose()
+  }
+  const saving = useMutation({
+    mutationFn: async (format: ExportFormat) => {
+      const { name, file } = await api.exportTable(filters, format, abort.signal)
+      const url = URL.createObjectURL(file)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = name
+      a.click()
+      // Some browsers start reading only after the click has ended.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      return new File([file], name, { type: file.type })
+    },
+  })
+  const filtered = Object.values(filters).some(Boolean)
+  return (
+    <Dialog title={t.exporting.title} onClose={close}>
+      <div className="space-y-4">
+        <p>{filtered ? t.exporting.filtered(count) : t.exporting.all(count)}</p>
+        <ul className="space-y-2">
+          {exportFormats.map((format) => (
+            <li key={format}>
+              <button
+                type="button"
+                disabled={saving.isPending}
+                onClick={() => saving.mutate(format)}
+                className="flex w-full items-center justify-between gap-3 rounded-lg border border-stone-300 p-3 text-left hover:bg-stone-100 disabled:opacity-60 dark:border-stone-600 dark:hover:bg-stone-700"
+              >
+                <span>
+                  <span className="block font-medium">{t.exporting.formats[format]}</span>
+                  <span className={`block ${muted}`}>{t.exporting.hints[format]}</span>
+                </span>
+                {saving.isPending && saving.variables === format ? (
+                  <LoaderCircle className="shrink-0 animate-spin" size={20} aria-hidden />
+                ) : (
+                  <Download className="shrink-0" size={20} aria-hidden />
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {saving.isPending && (
+          <div className="h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700">
+            <div className="h-full w-1/3 animate-slide rounded-full bg-orange-700 dark:bg-orange-400" />
+          </div>
+        )}
+        <p role="status" className={saving.isPending ? 'font-medium' : muted}>
+          {saving.isPending
+            ? t.exporting.working(count)
+            : saving.data
+              ? t.exporting.done(saving.data.name)
+              : t.exporting.private}
+        </p>
+        <ErrorText error={saving.error} />
+        <div className="flex flex-wrap justify-end gap-2">
+          {/* An installed app on an iPhone has no download list, but it can pass the file on. */}
+          {saving.data &&
+            matchMedia('(pointer: coarse)').matches &&
+            navigator.canShare?.({ files: [saving.data] }) && (
+              <Button onClick={() => navigator.share({ files: [saving.data] }).catch(() => {})}>
+                <Share size={18} aria-hidden />
+                {t.exporting.share}
+              </Button>
+            )}
+          <Button look="secondary" onClick={close}>
+            {saving.isPending ? t.cancel : t.exporting.close}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
   )
 }
 

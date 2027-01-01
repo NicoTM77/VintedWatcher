@@ -69,7 +69,7 @@ export async function drawSelfReceipt(p: Purchase, items: string[], input: Input
     font: regular,
     info: { Title: `Eigenbeleg ${input.number}`, Creator: 'VintedWatcher' },
   })
-  doc.registerFont('regular', regular).registerFont('bold', fontFile('DejaVuSans-Bold'))
+  const strong = fontFile('DejaVuSans-Bold')
   const chunks: Buffer[] = []
   const finished = new Promise<Buffer>((resolve, reject) => {
     doc.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -87,7 +87,7 @@ export async function drawSelfReceipt(p: Purchase, items: string[], input: Input
     room(50)
     doc.rect(LEFT, y, WIDTH, 17).fill(DARK)
     doc
-      .font('bold')
+      .font(strong)
       .fontSize(8.5)
       .fillColor('white')
       .text(title, LEFT + 5, y + 4)
@@ -95,7 +95,7 @@ export async function drawSelfReceipt(p: Purchase, items: string[], input: Input
   }
   const row = (label: string, value: string | null, style: Style = 'plain') => {
     const text = value || '–'
-    doc.font(style === 'total' ? 'bold' : 'regular').fontSize(8.5)
+    doc.font(style === 'total' ? strong : regular).fontSize(8.5)
     const options = { width: WIDTH - VALUE - 10, lineGap: 1.5 }
     const height = Math.max(doc.heightOfString(text, options) + 9, style === 'box' ? 34 : 20)
     room(height)
@@ -112,7 +112,7 @@ export async function drawSelfReceipt(p: Purchase, items: string[], input: Input
       .stroke()
   }
 
-  doc.font('bold').fontSize(15).fillColor(DARK).text('Eigenbeleg für Wareneinkauf', LEFT, y)
+  doc.font(strong).fontSize(15).fillColor(DARK).text('Eigenbeleg für Wareneinkauf', LEFT, y)
   y += 23
   doc
     .moveTo(LEFT, y)
@@ -154,7 +154,7 @@ export async function drawSelfReceipt(p: Purchase, items: string[], input: Input
   // The closing part stays together on one page.
   room(95)
   doc
-    .font('regular')
+    .font(regular)
     .fontSize(8.5)
     .fillColor('black')
     .text(

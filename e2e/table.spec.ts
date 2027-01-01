@@ -78,6 +78,34 @@ test('the table shows purchase, sale and receipts of every item', async ({ page,
   await area.evaluate((el) => el.scrollTo(el.scrollWidth, 0))
   await page.screenshot({ path: 'test-results/table-desktop-right.png' })
 
+  await page.getByRole('button', { name: 'Exportieren' }).click()
+  const dialog = page.getByRole('dialog')
+  for (const [name, ending] of [
+    ['Excel', 'xlsx'],
+    ['CSV', 'csv'],
+    ['PDF', 'pdf'],
+  ] as const) {
+    const download = page.waitForEvent('download')
+    await dialog.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+    const file = await download
+    expect(file.suggestedFilename()).toMatch(new RegExp(`^VintedWatcher Tabelle [\\d-]+\\.${ending}$`))
+    await file.saveAs(`test-results/export.${ending}`)
+    await expect(dialog.getByText(`Erstellt: ${file.suggestedFilename()}`)).toBeVisible()
+  }
+  await page.screenshot({ path: 'test-results/export-dialog.png' })
+
+  // A large export takes a while. The page shows that it is working, and it can be stopped.
+  await page.route('**/table/export?*', () => {})
+  await dialog.getByRole('button', { name: /^PDF/ }).click()
+  await expect(dialog.getByText('Die Datei mit 2 Artikeln wird erstellt.')).toBeVisible()
+  await page.screenshot({ path: 'test-results/export-working.png' })
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.unroute('**/table/export?*')
+  await page.getByRole('button', { name: 'Exportieren' }).click()
+  await expect(dialog.getByRole('button', { name: /^PDF/ })).toBeEnabled()
+  await dialog.getByRole('button', { name: 'Schließen' }).click()
+
   // The browser of the pipeline cannot show PDFs, so only the delivery is checked here.
   const own = row.getByRole('link', { name: 'Eigenbeleg' })
   await expect(own).toHaveAttribute('target', '_blank')

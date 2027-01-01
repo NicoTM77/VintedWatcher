@@ -7,6 +7,13 @@ import {
   type AuditEntry,
   type AuthEvent,
   type BuyerDetails,
+  type ExpenseCategory,
+  type ExpenseDetail,
+  type ExpenseInput,
+  type ExpensePage,
+  type ExpenseRow,
+  type ExpenseUpdate,
+  type ExportFormat,
   type ItemDetail,
   type ItemInput,
   type ItemRow,
@@ -82,13 +89,11 @@ const withQuery = (path: string, params: Filters) => {
   return entries.length > 0 ? `${path}?${new URLSearchParams(entries)}` : path
 }
 const PAGE = 50
-const list = <T, S extends string>(path: string, filters: Filters) =>
+const list = <T, S extends string, P extends Page<T, S> = Page<T, S>>(path: string, filters: Filters) =>
   infiniteQueryOptions({
     queryKey: ['list', path, filters],
     queryFn: ({ pageParam }) =>
-      get<Page<T, S>>(
-        withQuery(`/api/v1/${path}`, { ...filters, limit: String(PAGE), offset: String(pageParam) }),
-      ),
+      get<P>(withQuery(`/api/v1/${path}`, { ...filters, limit: String(PAGE), offset: String(pageParam) })),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
       const loaded = pages.reduce((n, page) => n + page.rows.length, 0)
@@ -130,6 +135,9 @@ export const queries = {
   }),
   purchases: (filters: Filters) => list<PurchaseRow, PurchaseStatus>('purchases', filters),
   table: (filters: Filters) => list<TableRow, ItemState>('table', filters),
+  expenses: (filters: Filters) => list<ExpenseRow, ExpenseCategory, ExpensePage>('expenses', filters),
+  expense: (id: string) =>
+    queryOptions({ queryKey: ['expense', id], queryFn: () => get<ExpenseDetail>(`/api/v1/expenses/${id}`) }),
   items: (filters: Filters) => list<ItemRow, ItemState>('items', filters),
   sales: (filters: Filters) => list<SaleRow, SaleStatus>('sales', filters),
   /** What can be offered, for choosing items in a sale. */
@@ -214,6 +222,25 @@ export const api = {
   changeScope: (owner: 'items' | 'sales', id: string, input: ScopeChange) =>
     post(`/api/v1/${owner}/${id}/scope`, input),
   voidFile: (id: string, reason: string) => post(`/api/v1/attachments/${id}/void`, { reason }),
+  createExpense: (input: ExpenseInput) => post<{ id: string }>('/api/v1/expenses', input),
+  updateExpense: (id: string, input: ExpenseUpdate) => request('PUT', `/api/v1/expenses/${id}`, input),
+  cancelExpense: (id: string, reason: string, version: number) =>
+    post(`/api/v1/expenses/${id}/cancel`, { reason, version }),
+
+  /** Fetched instead of linked, so that the page can show that it is working and what went wrong. */
+  async exportTable(filters: Filters, format: ExportFormat, signal: AbortSignal) {
+    let res: Response
+    try {
+      res = await fetch(withQuery('/api/v1/table/export', { ...filters, format }), { signal })
+    } catch {
+      throw new ApiError(0, 'OFFLINE')
+    }
+    if (!res.ok)
+      throw new ApiError(res.status, (await res.json().catch(() => null))?.code ?? 'INTERNAL_ERROR')
+    const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1]
+    return { name: name ?? `Tabelle.${format}`, file: await res.blob() }
+  },
+
   /** Reads a public listing. Nothing is saved yet. */
   readListing: (text: string, signal: AbortSignal) =>
     send<ListingResult>('/api/v1/listing', {

@@ -112,6 +112,9 @@ Platforms report sellers to the tax authorities from [30 sales or more than €2
 
 ## Exports
 
+- The table can be exported as it is, as Excel, CSV or PDF. The file contains every item that matches the search and filters, always with German names. It is not a tax report. Excel gets real dates and amounts, the PDF is made for A4 in landscape.
+- Texts from strangers, such as names of sellers, can never act as a formula in Excel.
+
 - CSV for every report, in UTF-8 with semicolons and decimal commas so that German Excel opens it correctly.
 - A yearly ZIP archive with all reports, all receipts, the change log and a file list with checksums.
 - After filing, the year is locked.

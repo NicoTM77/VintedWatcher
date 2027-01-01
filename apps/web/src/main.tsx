@@ -10,6 +10,8 @@ import {
   useRouterState,
 } from '@tanstack/react-router'
 import {
+  type ExpenseCategory,
+  expenseCategories,
   type ItemState,
   itemStates,
   type PurchaseGap,
@@ -27,6 +29,7 @@ import {
   LayoutDashboard,
   type LucideIcon,
   Package,
+  ReceiptText,
   Settings,
   ShoppingCart,
   Store,
@@ -37,10 +40,12 @@ import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ApiError, queries } from './api.ts'
 import { I18nProvider, useI18n } from './i18n.tsx'
+import { prepareApp, UpdateNotice } from './install.tsx'
 import { LoginPage, PasskeyRequiredPage, SetupPage } from './pages/login.tsx'
 import { OverviewPage } from './pages/overview.tsx'
 import { EnrollPage } from './pages/second-factor.tsx'
 import { SettingsPage } from './pages/settings.tsx'
+import { EditExpensePage, ExpensePage, ExpensesPage, NewExpensePage } from './records/expenses.tsx'
 import { EditItemPage, ItemPage, ItemsPage, NewItemPage } from './records/items.tsx'
 import { EditPurchasePage, NewPurchasePage, PurchasePage, PurchasesPage } from './records/purchases.tsx'
 import { EditSalePage, NewSalePage, SalePage, SalesPage } from './records/sales.tsx'
@@ -65,25 +70,28 @@ function Shell() {
   // The table needs all the room there is.
   const wide = useRouterState({ select: (s) => s.location.pathname === '/table' })
   const items: {
-    to: '/' | '/purchases' | '/items' | '/sales' | '/table' | '/settings'
+    to: '/' | '/purchases' | '/items' | '/sales' | '/expenses' | '/table' | '/settings'
     label: string
     icon: LucideIcon
+    /** A phone has no room for it. There it is reached from the overview. */
+    wideOnly?: true
   }[] = [
     { to: '/', label: t.overview, icon: LayoutDashboard },
+    { to: '/table', label: t.table, icon: Table2 },
     { to: '/purchases', label: t.purchases, icon: ShoppingCart },
     { to: '/items', label: t.items, icon: Package },
     { to: '/sales', label: t.sales, icon: Store },
-    { to: '/table', label: t.table, icon: Table2 },
-    { to: '/settings', label: t.settings, icon: Settings },
+    { to: '/expenses', label: t.expenses.title, icon: ReceiptText },
+    { to: '/settings', label: t.settings, icon: Settings, wideOnly: true },
   ]
   return (
     <div className={`mx-auto md:flex ${wide ? '' : 'max-w-5xl'}`}>
-      <nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:flex-col md:gap-1 md:border-0 md:bg-transparent md:p-4 dark:border-stone-700 dark:bg-stone-800 md:dark:bg-transparent">
+      <nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:flex-col md:gap-1 md:border-0 md:bg-transparent md:p-4 dark:border-stone-700 dark:bg-stone-800 md:dark:bg-transparent">
         <p className="hidden items-center gap-2 px-3 py-2 font-semibold md:mb-3 md:flex">
           <img src="/icon.svg" alt="" className="size-7" />
           VintedWatcher
         </p>
-        {items.map(({ to, label, icon: Icon }) => (
+        {items.map(({ to, label, icon: Icon, wideOnly }) => (
           <Link
             key={to}
             to={to}
@@ -95,7 +103,7 @@ function Shell() {
               className:
                 'text-stone-600 md:hover:bg-stone-100 dark:text-stone-300 md:dark:hover:bg-stone-800',
             }}
-            className="flex min-h-14 flex-auto flex-col items-center justify-center gap-0.5 rounded-lg text-[0.6875rem] font-medium md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:px-3 md:text-base"
+            className={`${wideOnly ? 'hidden md:flex' : 'flex'} min-h-14 flex-auto flex-col items-center justify-center gap-0.5 rounded-lg text-[0.6875rem] font-medium md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:px-3 md:text-base`}
           >
             <Icon size={20} aria-hidden />
             {label}
@@ -111,6 +119,12 @@ function Shell() {
   )
 }
 
+type ExpenseFilters = {
+  q?: string | undefined
+  category?: ExpenseCategory | undefined
+  year?: number | undefined
+  missing?: 'receipt' | undefined
+}
 type PurchaseFilters = {
   q?: string | undefined
   status?: PurchaseStatus | undefined
@@ -142,6 +156,7 @@ function Gate() {
   return (
     <>
       <Warnings http={status.data.insecureHttp} no2fa={!status.data.secondFactorRequired} />
+      <UpdateNotice />
       {page()}
     </>
   )
@@ -207,6 +222,20 @@ const routes = [
       scope: oneOf(scopes, s.scope),
     }),
   }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/expenses',
+    component: ExpensesPage,
+    validateSearch: (s: Search): ExpenseFilters => ({
+      q: text(s.q),
+      category: oneOf(expenseCategories, s.category),
+      year: typeof s.year === 'number' ? s.year : undefined,
+      missing: oneOf(['receipt'] as const, s.missing),
+    }),
+  }),
+  createRoute({ getParentRoute: () => root, path: '/expenses/new', component: NewExpensePage }),
+  createRoute({ getParentRoute: () => root, path: '/expenses/$id', component: ExpensePage }),
+  createRoute({ getParentRoute: () => root, path: '/expenses/$id/edit', component: EditExpensePage }),
   createRoute({ getParentRoute: () => root, path: '/items/new', component: NewItemPage }),
   createRoute({ getParentRoute: () => root, path: '/items/$id', component: ItemPage }),
   createRoute({ getParentRoute: () => root, path: '/items/$id/edit', component: EditItemPage }),
@@ -266,10 +295,7 @@ const client = new QueryClient({
   },
 })
 
-// Browsers offer this only over HTTPS or on localhost.
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js').catch(() => {})
-}
+prepareApp()
 
 const element = document.getElementById('root')
 if (!element) throw new Error('root element is missing')

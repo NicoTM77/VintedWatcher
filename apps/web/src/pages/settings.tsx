@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { api, fetchHistory, HISTORY_PAGE, type PasskeyInfo, queries } from '../api.ts'
 import { deviceName } from '../device.ts'
 import { useI18n } from '../i18n.tsx'
+import { InstallCard } from '../install.tsx'
 import { SalesAccounts } from '../records/accounts.tsx'
 import { Button, Card, Dialog, ErrorText, Field, LoadError, Loading } from '../ui.tsx'
 import { LanguageSelect } from './frame.tsx'
@@ -288,6 +289,7 @@ export function SettingsPage() {
           </Button>
         </div>
       </div>
+      <InstallCard />
       <SalesAccounts />
       {status.passkeysAvailable ? <Passkeys /> : <p className={muted}>{t.passkeyNeedsHttps}</p>}
       <Totp />

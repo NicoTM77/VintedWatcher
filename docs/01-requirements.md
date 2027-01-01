@@ -82,6 +82,14 @@ The app shows the state of each parcel and stores its documents. It offers no pa
 - Vinted labels are paid by the buyer, so no shipping cost is asked for. A cost paid by the seller can still be added as an expense.
 - Packaging material is recorded as a general expense when it is bought.
 
+### Other expenses
+
+- Everything the business pays for besides goods: crafting and repair material, packaging, postage, tools, office supplies, fees, travel, other.
+- An expense has a description, a category, the day of the payment and the amount including VAT. Shop, invoice number, payment method, deductible VAT and notes are optional.
+- Receipts are stored with it. The list shows which ones are missing, and the sum for a year and category.
+- A wrong expense is cancelled with a reason. It stays visible and no longer counts.
+- The dashboard does not show expenses. The reports use them from milestone 5 on.
+
 ### Private and business items
 
 - Every item is either business or private. New items are business by default, and one tap changes that while adding.
@@ -108,13 +116,14 @@ Real files never belong in the repository. Tests use invented data.
 
 | Screen | Purpose |
 | --- | --- |
-| Dashboard | Parcels to send, missing receipts, year totals, turnover limit. Below them are the figures of a year, see below. Further wishes follow in milestone 2.5 |
+| Dashboard | Parcels to send, missing receipts, year totals, turnover limit. Below them are the figures of a year, see below. Complete for now |
 | Add | Link field, manual entry, camera |
 | Items | Stock list with search and filters |
 | Purchases, Sales | Lists by status, detail page with files and history |
-| Table | One row per item with everything about its purchase and sale, see below |
+| Table | One row per item with everything about its purchase and sale, see below. Can be exported |
+| Expenses | Other expenses with receipts, by year and category |
 | Import | Upload, review and confirm files |
-| Ledger | All money movements, including other expenses such as packaging |
+| Ledger | All money movements, including the other expenses |
 | Reports | Year selection, reports, downloads, year lock |
 | Settings | Business details, selling accounts, VAT status, turnover limits, login methods |
 

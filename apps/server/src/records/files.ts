@@ -15,7 +15,7 @@ import {
 import { and, eq, ne } from 'drizzle-orm'
 import sharp from 'sharp'
 import type { Db } from '../db/index.ts'
-import { attachment, item, purchase, sale } from '../db/schema.ts'
+import { attachment, expense, item, purchase, sale } from '../db/schema.ts'
 import { notFound, Problem } from '../problem.ts'
 import { audit, type Tx } from './audit.ts'
 
@@ -51,6 +51,7 @@ const ownerColumn = {
   purchase: attachment.purchaseId,
   sale: attachment.saleId,
   item: attachment.itemId,
+  expense: attachment.expenseId,
 } as const
 
 export const toAttachment = (row: Row): Attachment => ({
@@ -169,7 +170,7 @@ export async function openFileStore(root: string) {
       target: { owner: AttachmentOwner; ownerId: string; kind: AttachmentKind; name: string },
     ): Promise<UploadResult> {
       const id = randomUUID()
-      const table = { purchase, sale, item }[target.owner]
+      const table = { purchase, sale, item, expense }[target.owner]
       const [exists] = await db.select({ id: table.id }).from(table).where(eq(table.id, target.ownerId))
       if (!exists) throw notFound()
 

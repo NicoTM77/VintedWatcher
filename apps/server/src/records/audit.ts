@@ -45,6 +45,7 @@ export async function history(db: Db, entityId: string): Promise<AuditEntry[]> {
         eq(attachment.purchaseId, entityId),
         eq(attachment.saleId, entityId),
         eq(attachment.itemId, entityId),
+        eq(attachment.expenseId, entityId),
       ),
     )
   const rows = await db

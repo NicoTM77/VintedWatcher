@@ -4,6 +4,7 @@ import type {
   AuthEventType,
   AuthMethod,
   Carrier,
+  ExpenseCategory,
   NoPurchase,
   PaymentMethod,
   Platform,
@@ -318,6 +319,27 @@ export const itemTrade = pgView('item_trade', {
   inputVatCents: cents('input_vat_cents'),
 }).existing()
 
+/** What the business pays for besides goods, such as boxes or glue. Goods belong to purchases. */
+export const expense = pgTable(
+  'expense',
+  {
+    id: id(),
+    description: text('description').notNull(),
+    category: text('category').$type<ExpenseCategory>().notNull(),
+    paidOn: date('paid_on').notNull(),
+    amountCents: cents('amount_cents').notNull(),
+    inputVatCents: cents('input_vat_cents'),
+    supplierName: text('supplier_name'),
+    externalId: text('external_id'),
+    paymentMethod: text('payment_method').$type<PaymentMethod>(),
+    notes: text('notes'),
+    /** Set if it was entered by mistake or undone. Expenses are never deleted. */
+    cancelReason: text('cancel_reason'),
+    ...tracked,
+  },
+  (t) => [index('expense_paid_idx').on(t.paidOn)],
+)
+
 /** One row with what is filled in again for the next Eigenbeleg. */
 export const settings = pgTable(
   'settings',
@@ -338,6 +360,7 @@ export const attachment = pgTable(
     purchaseId: uuid('purchase_id').references(() => purchase.id),
     saleId: uuid('sale_id').references(() => sale.id),
     itemId: uuid('item_id').references(() => item.id),
+    expenseId: uuid('expense_id').references(() => expense.id),
     path: text('path').notNull().unique(),
     thumbnailPath: text('thumbnail_path'),
     originalName: text('original_name').notNull(),
@@ -352,8 +375,12 @@ export const attachment = pgTable(
     index('attachment_purchase_idx').on(t.purchaseId),
     index('attachment_sale_idx').on(t.saleId),
     index('attachment_item_idx').on(t.itemId),
+    index('attachment_expense_idx').on(t.expenseId),
     index('attachment_sha256_idx').on(t.sha256),
-    check('attachment_one_owner', sql`num_nonnulls(${t.purchaseId}, ${t.saleId}, ${t.itemId}) = 1`),
+    check(
+      'attachment_one_owner',
+      sql`num_nonnulls(${t.purchaseId}, ${t.saleId}, ${t.itemId}, ${t.expenseId}) = 1`,
+    ),
   ],
 )
 

@@ -11,6 +11,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: false,
       manifest: {
+        id: '/',
         name: 'VintedWatcher',
         short_name: 'VintedWatcher',
         lang: 'de',
@@ -27,6 +28,9 @@ export default defineConfig({
       // Only the program itself is stored on the device, never answers of the API.
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg}'],
+        // A new version takes over at once. Otherwise an installed app that is never closed keeps the old one.
+        skipWaiting: true,
+        clientsClaim: true,
         navigateFallbackDenylist: [/^\/api\//, /^\/healthz/],
       },
     }),

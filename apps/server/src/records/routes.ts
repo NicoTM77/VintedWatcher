@@ -2,6 +2,10 @@ import type { Readable } from 'node:stream'
 import {
   attachmentKinds,
   attachmentOwners,
+  expenseCancelSchema,
+  expenseCreateSchema,
+  expenseQuerySchema,
+  expenseUpdateSchema,
   itemCreateSchema,
   itemLinkSchema,
   itemQuerySchema,
@@ -23,6 +27,7 @@ import {
   saleUpdateSchema,
   scopeChangeSchema,
   selfReceiptSchema,
+  tableExportSchema,
   voidSchema,
   yearQuerySchema,
 } from '@vw/shared'
@@ -34,6 +39,8 @@ import { purchase, sale, salesAccount } from '../db/schema.ts'
 import type { Listings } from '../listings/index.ts'
 import { notFound, Problem, parse } from '../problem.ts'
 import { audit, history } from './audit.ts'
+import { cancelExpense, createExpense, getExpense, listExpenses, updateExpense } from './expenses.ts'
+import { exportTable } from './export.ts'
 import { type FileStore, voidAttachment } from './files.ts'
 import { changeItemScope, getItem, insertItem, listItems, setNoPurchase, updateItem } from './items.ts'
 import { linkItem } from './links.ts'
@@ -151,6 +158,11 @@ export async function registerRecords(app: FastifyInstance, { db, files, listing
 
       api.get('/items', (req) => listItems(db, parse(itemQuerySchema, req.query)))
       api.get('/table', (req) => listTable(db, parse(itemQuerySchema, req.query)))
+      api.get('/table/export', async (req, reply) => {
+        const { body, type, name } = await exportTable(db, parse(tableExportSchema, req.query))
+        reply.header('content-disposition', `attachment; filename="${name}"`)
+        return reply.type(type).send(body)
+      })
       api.get('/items/:id', (req) => getItem(db, idOf(req)))
       api.post('/items', async (req, reply) => {
         const input = parse(itemCreateSchema, req.body)
@@ -203,6 +215,23 @@ export async function registerRecords(app: FastifyInstance, { db, files, listing
       api.post('/sales/status', async (req) => {
         const input = parse(saleBulkSchema, req.body)
         await db.transaction((tx) => advanceSales(tx, input))
+        return { ok: true }
+      })
+
+      api.get('/expenses', (req) => listExpenses(db, parse(expenseQuerySchema, req.query)))
+      api.get('/expenses/:id', (req) => getExpense(db, idOf(req)))
+      api.post('/expenses', async (req, reply) => {
+        const input = parse(expenseCreateSchema, req.body)
+        return reply.code(201).send({ id: await db.transaction((tx) => createExpense(tx, input)) })
+      })
+      api.put('/expenses/:id', async (req) => {
+        const input = parse(expenseUpdateSchema, req.body)
+        await db.transaction((tx) => updateExpense(tx, idOf(req), input))
+        return { ok: true }
+      })
+      api.post('/expenses/:id/cancel', async (req) => {
+        const input = parse(expenseCancelSchema, req.body)
+        await db.transaction((tx) => cancelExpense(tx, idOf(req), input))
         return { ok: true }
       })
 

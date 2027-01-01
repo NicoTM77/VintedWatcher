@@ -65,8 +65,20 @@ export const attachmentKinds = [
   'item_photo',
   'other',
 ] as const
-export const attachmentOwners = ['purchase', 'sale', 'item'] as const
-export const auditEntities = ['purchase', 'item', 'sale', 'sales_account', 'attachment'] as const
+export const attachmentOwners = ['purchase', 'sale', 'item', 'expense'] as const
+export const auditEntities = ['purchase', 'item', 'sale', 'sales_account', 'attachment', 'expense'] as const
+/** What the business pays for besides the goods it sells. */
+export const expenseCategories = [
+  'material',
+  'packaging',
+  'postage',
+  'tools',
+  'office',
+  'fees',
+  'travel',
+  'other',
+] as const
+export const exportFormats = ['xlsx', 'csv', 'pdf'] as const
 
 export type Scope = (typeof scopes)[number]
 export type PurchaseSource = (typeof purchaseSources)[number]
@@ -81,6 +93,8 @@ export type Carrier = (typeof carriers)[number]
 export type ItemState = (typeof itemStates)[number]
 export type AttachmentKind = (typeof attachmentKinds)[number]
 export type AttachmentOwner = (typeof attachmentOwners)[number]
+export type ExpenseCategory = (typeof expenseCategories)[number]
+export type ExportFormat = (typeof exportFormats)[number]
 export type AuditEntity = (typeof auditEntities)[number]
 
 /** The usual way of a sale. Everything else ends it early. A draft is only a reminder to offer the item. */
@@ -300,6 +314,26 @@ export const saleBulkSchema = z.object({
     .min(1)
     .max(200),
 })
+const expenseFields = z.object({
+  description: title,
+  category: z.enum(expenseCategories),
+  /** Day of the payment. It decides the tax year. */
+  paidOn: day,
+  /** Everything paid, including VAT. */
+  amountCents: cents.min(1, 'AMOUNT_MISSING'),
+  /** VAT from a proper invoice that may be deducted. */
+  inputVatCents: amount,
+  supplierName: text(200),
+  externalId: text(100),
+  paymentMethod: z.enum(paymentMethods).nullable().default(null),
+  notes: text(5000),
+})
+const vatFits = (e: { amountCents: number; inputVatCents: number | null }) =>
+  (e.inputVatCents ?? 0) < e.amountCents
+export const expenseCreateSchema = expenseFields.refine(vatFits, 'VAT_TOO_HIGH')
+export const expenseUpdateSchema = expenseFields.extend({ version }).refine(vatFits, 'VAT_TOO_HIGH')
+export const expenseCancelSchema = z.object({ reason, version })
+
 export const voidSchema = z.object({ reason })
 
 const page = {
@@ -322,6 +356,15 @@ export const itemQuerySchema = z.object({
   /** Only items without a purchase, unless it is recorded that there is none. */
   unlinked: z.literal('1').optional(),
   scope: z.enum(scopes).optional(),
+})
+export const tableExportSchema = itemQuerySchema
+  .pick({ q: true, state: true, scope: true })
+  .extend({ format: z.enum(exportFormats) })
+export const expenseQuerySchema = z.object({
+  ...page,
+  category: z.enum(expenseCategories).optional(),
+  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  missing: z.literal('receipt').optional(),
 })
 export const saleQuerySchema = z.object({
   ...page,
@@ -347,6 +390,9 @@ export type SaleCreate = z.input<typeof saleCreateSchema>
 export type SaleUpdate = z.input<typeof saleUpdateSchema>
 export type SaleStatusInput = z.input<typeof saleStatusSchema>
 export type SaleBulk = z.input<typeof saleBulkSchema>
+
+export type ExpenseInput = z.input<typeof expenseCreateSchema>
+export type ExpenseUpdate = z.input<typeof expenseUpdateSchema>
 
 // Answers of the API
 
@@ -542,6 +588,32 @@ export interface SaleDetail extends SaleRow {
   notes: string | null
   items: (ItemRow & { priceCents: number | null })[]
   attachments: Attachment[]
+}
+
+export interface ExpenseRow {
+  id: string
+  version: number
+  description: string
+  category: ExpenseCategory
+  paidOn: string
+  amountCents: number
+  supplierName: string | null
+  /** Why it does not count. Empty for a valid expense. */
+  cancelReason: string | null
+  missingReceipt: boolean
+}
+export interface ExpenseDetail extends ExpenseRow {
+  inputVatCents: number | null
+  externalId: string | null
+  paymentMethod: PaymentMethod | null
+  notes: string | null
+  attachments: Attachment[]
+}
+export interface ExpensePage extends Page<ExpenseRow, ExpenseCategory> {
+  /** Sum of everything that matches, without cancelled expenses. */
+  sumCents: number
+  /** Years with expenses, the newest first. */
+  years: number[]
 }
 
 export interface AuditEntry {

@@ -301,7 +301,7 @@ function DialogButtons({
 
 export { DialogButtons }
 
-function ReasonDialog({
+export function ReasonDialog({
   title,
   text,
   onClose,
@@ -458,6 +458,8 @@ function useDescribe() {
   const { t, money, day } = useI18n()
   const labels: Record<string, string> = {
     title: t.title,
+    paidOn: t.expenses.paidOn,
+    amountCents: t.expenses.amount,
     number: t.number,
     name: t.name,
     item: t.item,
@@ -517,6 +519,7 @@ function useDescribe() {
   const words = (entry: AuditEntry, field: string): Record<string, string> | undefined => {
     if (field === 'status') return entry.entity === 'purchase' ? t.purchaseStatuses : t.saleStatuses
     if (field === 'scope') return t.scopes
+    if (field === 'category' && entry.entity === 'expense') return t.expenses.categories
     if (field === 'source') return t.sources
     if (field === 'supplierVatType') return t.vatTypes
     if (field === 'vatType') return t.saleVatTypes
@@ -573,11 +576,14 @@ export function SearchField({ value, onSearch }: { value: string; onSearch: (q: 
 
 /** Row of filters with the number of entries behind each. */
 export function StatusFilter<S extends string>({
+  label,
   options,
   counts,
   value,
   onChange,
 }: {
+  /** What is filtered, if it is not the status. */
+  label?: string
   options: Record<S, string>
   counts: Partial<Record<S, number>>
   value: S | undefined
@@ -589,7 +595,7 @@ export function StatusFilter<S extends string>({
   const shown = (Object.entries(options) as [S, string][]).filter(([key]) => counts[key] || key === value)
   return (
     <fieldset className="-mx-4 min-w-0 overflow-x-auto px-4 md:mx-0 md:px-0">
-      <legend className="sr-only">{t.status}</legend>
+      <legend className="sr-only">{label ?? t.status}</legend>
       <div className="flex w-max gap-2 py-1 md:w-auto md:flex-wrap">
         {[
           [undefined, t.all, all] as const,
@@ -597,7 +603,7 @@ export function StatusFilter<S extends string>({
         ].map(([key, text, n]) => (
           <label
             key={key ?? 'all'}
-            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-stone-300 px-3 text-sm font-medium whitespace-nowrap has-checked:border-orange-800 has-checked:bg-orange-100 has-checked:text-orange-950 has-focus-visible:outline-2 has-focus-visible:outline-orange-700 dark:border-stone-600 dark:has-checked:border-orange-300 dark:has-checked:bg-orange-950 dark:has-checked:text-orange-100"
+            className="relative flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-stone-300 px-3 text-sm font-medium whitespace-nowrap has-checked:border-orange-800 has-checked:bg-orange-100 has-checked:text-orange-950 has-focus-visible:outline-2 has-focus-visible:outline-orange-700 dark:border-stone-600 dark:has-checked:border-orange-300 dark:has-checked:bg-orange-950 dark:has-checked:text-orange-100"
           >
             <input
               type="radio"

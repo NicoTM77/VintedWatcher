@@ -78,6 +78,18 @@ The view `item_trade` gives the buying price and the proceeds of each item. Shar
 
 `sale_item` links a sale to its items and stores each item's share of the price. Milestone 5 adds other VAT rates. Calculated VAT amounts are stored when the period is closed.
 
+### expense
+
+What the business pays for besides goods. From milestone 5 on, each valid expense has a ledger entry.
+
+| Field | Note |
+| --- | --- |
+| `description`, `category` | Category: `material`, `packaging`, `postage`, `tools`, `office`, `fees`, `travel`, `other` |
+| `paid_on` | Day of the payment. Decides the tax year |
+| `amount_cents`, `input_vat_cents` | Amount including VAT, and the part of the VAT that may be deducted |
+| `supplier_name`, `external_id`, `payment_method`, `notes` | Optional |
+| `cancel_reason` | Set if the expense does not count. It is kept and cannot be changed any more |
+
 ### ledger_entry
 
 Every movement of money is one entry. Reports that follow payment dates use only this table.
@@ -91,15 +103,15 @@ Every movement of money is one entry. Reports that follow payment dates use only
 | `category` | `sale`, `goods`, `inbound_shipping`, `outbound_shipping`, `platform_fee`, `advertising` (such as paid listing boosts), `packaging`, `refund_given`, `refund_received`, `compensation`, `vat_payment`, `vat_refund`, `other` |
 | `amount_cents` | Gross amount, always positive |
 | `vat_cents`, `vat_rate`, `vat_kind` | VAT shown on an invoice. Kind: `none`, `deductible`, `not_deductible`, `foreign`, `reverse_charge` |
-| `purchase_id`, `sale_id` | At most one is set; neither for general expenses |
-| `description` | Required for general expenses |
+| `purchase_id`, `sale_id`, `expense_id` | At most one is set |
+| `description` | Optional note |
 
 ### attachment
 
 | Field | Note |
 | --- | --- |
 | `kind` | `receipt`, `invoice`, `self_issued_receipt`, `shipping_label`, `dropoff_receipt`, `listing_photo`, `item_photo`, `other` |
-| `purchase_id`, `sale_id`, `item_id`, `ledger_entry_id` | Exactly one is set. `ledger_entry_id` follows in milestone 5 |
+| `purchase_id`, `sale_id`, `item_id`, `expense_id` | Exactly one is set |
 | `path`, `original_name`, `mime_type`, `size_bytes`, `sha256` | See [02-architecture.md](02-architecture.md#file-storage) |
 | `voided_at`, `void_reason` | Marks a wrong upload; the file is kept |
 
@@ -126,7 +138,7 @@ Every movement of money is one entry. Reports that follow payment dates use only
 2. Tax dates are plain dates in the `Europe/Berlin` time zone. Technical timestamps are stored in UTC.
 3. Item costs add up to the purchase total. Sale shares add up to the sale price. Remaining cents from a split go to the first item.
 4. An item can be in only one active, completed or lost sale at a time. A unique index in the database enforces this.
-5. Purchases, sales, ledger entries and attachments are not deleted once saved. They are cancelled or voided and remain visible. Only an item added by mistake can be removed from its purchase, as long as it was never offered and has no files. Two entries that are only placeholders are removed as well, with a log entry: a `draft` sale that is no longer needed, and an item named in a sale once it is linked to the bought item. Unsaved import previews are discarded.
+5. Purchases, sales, expenses, ledger entries and attachments are not deleted once saved. They are cancelled or voided and remain visible. Only an item added by mistake can be removed from its purchase, as long as it was never offered and has no files. Two entries that are only placeholders are removed as well, with a log entry: a `draft` sale that is no longer needed, and an item named in a sale once it is linked to the bought item. Unsaved import previews are discarded.
 6. Every change to these records adds an `audit_log` row in the same transaction. A database trigger rejects updates and deletions on `audit_log`.
 7. A sale and its items have the same scope. An ended sale keeps the scope it had. If a bundle mixes scopes, its payment is split into one ledger entry per scope.
 8. Records that affect a closed VAT period or a locked year cannot be changed. Unlocking requires a reason and is logged.

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { PurchaseGap, SaleGap, SaleStatus } from '@vw/shared'
-import { Link2, ShieldAlert } from 'lucide-react'
+import { Link2, Settings, ShieldAlert } from 'lucide-react'
 import { api, queries } from '../api.ts'
 import { deviceName } from '../device.ts'
 import { useI18n } from '../i18n.tsx'
@@ -86,7 +86,15 @@ export function OverviewPage() {
     o.missingPrice
   return (
     <div className="space-y-4">
-      <PageTitle title={t.overview} />
+      <PageTitle title={t.overview}>
+        <Link
+          to="/settings"
+          aria-label={t.settings}
+          className="flex size-11 items-center justify-center rounded-lg text-stone-600 md:hidden dark:text-stone-300"
+        >
+          <Settings size={22} aria-hidden />
+        </Link>
+      </PageTitle>
       <LoginNotice />
       <div className="grid grid-cols-2 gap-3">
         <LinkButton to="/purchases/new">{t.newPurchase}</LinkButton>

@@ -78,6 +78,7 @@ export interface LoginNotices {
   failedAttempts: number
 }
 
+export * from './german.ts'
 export * from './listings.ts'
 export * from './money.ts'
 export * from './records.ts'
