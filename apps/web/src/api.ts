@@ -1,0 +1,95 @@
+import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
+import { queryOptions } from '@tanstack/react-query'
+import type { AppStatus, AuthEvent, LoginNotices, Me, SessionInfo } from '@vw/shared'
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string
+  readonly retryAfter: number | undefined
+  constructor(status: number, code: string, retryAfter?: number) {
+    super(code)
+    this.status = status
+    this.code = code
+    this.retryAfter = retryAfter
+  }
+}
+
+async function request<T>(method: string, url: string, body?: object): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(url, {
+      method,
+      ...(method === 'GET'
+        ? {}
+        : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }),
+    })
+  } catch {
+    throw new ApiError(0, 'OFFLINE')
+  }
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw new ApiError(res.status, data?.code ?? 'INTERNAL_ERROR', data?.retryAfter)
+  return data as T
+}
+const get = <T>(url: string) => request<T>('GET', url)
+const post = <T = unknown>(url: string, body?: object) => request<T>('POST', url, body)
+
+export interface PasskeyInfo {
+  id: string
+  name?: string
+  createdAt: string
+}
+
+export const queries = {
+  status: queryOptions({ queryKey: ['status'], queryFn: () => get<AppStatus>('/api/v1/status') }),
+  me: queryOptions({
+    queryKey: ['me'],
+    queryFn: () =>
+      get<Me>('/api/v1/me').catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 401) return null
+        throw err
+      }),
+  }),
+  notices: queryOptions({ queryKey: ['notices'], queryFn: () => get<LoginNotices>('/api/v1/login-notices') }),
+  sessions: queryOptions({ queryKey: ['sessions'], queryFn: () => get<SessionInfo[]>('/api/v1/sessions') }),
+  passkeys: queryOptions({
+    queryKey: ['passkeys'],
+    queryFn: () => get<PasskeyInfo[]>('/api/auth/passkey/list-user-passkeys'),
+  }),
+}
+export const HISTORY_PAGE = 20
+export const fetchHistory = (offset: number) =>
+  get<AuthEvent[]>(`/api/v1/login-history?limit=${HISTORY_PAGE}&offset=${offset}`)
+
+export const api = {
+  setup: (input: { code: string; email: string; password: string }) => post('/api/v1/setup', input),
+  signIn: (email: string, password: string) =>
+    post<{ twoFactorRedirect?: boolean }>('/api/auth/sign-in/email', { email, password }),
+  verifyTotp: (code: string) => post('/api/auth/two-factor/verify-totp', { code }),
+  verifyRecoveryCode: (code: string) => post('/api/auth/two-factor/verify-backup-code', { code }),
+  signOut: () => post('/api/auth/sign-out'),
+  enableTotp: (password: string) =>
+    post<{ totpURI: string; backupCodes: string[] }>('/api/auth/two-factor/enable', { password }),
+  disableTotp: (password: string) => post('/api/auth/two-factor/disable', { password }),
+  newRecoveryCodes: (password: string) =>
+    post<{ backupCodes: string[] }>('/api/auth/two-factor/generate-backup-codes', { password }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    post('/api/auth/change-password', { currentPassword, newPassword }),
+  deletePasskey: (id: string) => post('/api/auth/passkey/delete-passkey', { id }),
+  endSession: (id: string) => request('DELETE', `/api/v1/sessions/${encodeURIComponent(id)}`),
+  acknowledge: () => post('/api/v1/login-notices/acknowledge'),
+
+  async signInWithPasskey() {
+    const optionsJSON = await get<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
+      '/api/auth/passkey/generate-authenticate-options',
+    )
+    const response = await startAuthentication({ optionsJSON })
+    await post('/api/auth/passkey/verify-authentication', { response })
+  },
+  async addPasskey(name: string) {
+    const optionsJSON = await get<Parameters<typeof startRegistration>[0]['optionsJSON']>(
+      '/api/auth/passkey/generate-register-options',
+    )
+    const response = await startRegistration({ optionsJSON })
+    await post('/api/auth/passkey/verify-registration', { response, name })
+  },
+}

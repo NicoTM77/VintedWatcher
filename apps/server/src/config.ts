@@ -1,0 +1,79 @@
+import { resolve } from 'node:path'
+import { z } from 'zod'
+
+const bool = (fallback: boolean) =>
+  z
+    .enum(['true', 'false', ''])
+    .optional()
+    .transform((v) => (v ? v === 'true' : fallback))
+
+const schema = z.object({
+  DATABASE_URL: z.string().min(1),
+  PUBLIC_URL: z.url({ protocol: /^https?$/ }),
+  AUTH_SECRET: z.string().min(32, 'AUTH_SECRET needs at least 32 characters'),
+  PORT: z.coerce.number().int().default(3000),
+  HOST: z.string().default('0.0.0.0'),
+  ALLOW_HTTP: bool(false),
+  REQUIRE_2FA: bool(true),
+  TRUSTED_PROXIES: z.string().default(''),
+  LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'silent']).default('info'),
+  WEB_DIR: z.string().optional(),
+  MIGRATIONS_DIR: z.string().optional(),
+  LOGIN_HISTORY_DAYS: z.coerce.number().int().min(1).default(365),
+})
+
+export interface Config {
+  databaseUrl: string
+  origin: string
+  hostname: string
+  isHttps: boolean
+  /** Browsers allow passkeys only over HTTPS or on localhost. */
+  passkeysAvailable: boolean
+  authSecret: string
+  port: number
+  host: string
+  require2fa: boolean
+  trustedProxies: string[]
+  logLevel: string
+  webDir: string | undefined
+  migrationsDir: string | undefined
+  loginHistoryDays: number
+}
+
+const isIpAddress = (host: string) => /^[\d.]+$/.test(host) || host.startsWith('[')
+
+export function loadConfig(env: NodeJS.ProcessEnv): Config {
+  const parsed = schema.safeParse(env)
+  if (!parsed.success) {
+    const lines = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`)
+    throw new Error(`Invalid configuration:\n${lines.join('\n')}`)
+  }
+  const e = parsed.data
+  const url = new URL(e.PUBLIC_URL)
+  const isHttps = url.protocol === 'https:'
+  const isLocalhost = url.hostname === 'localhost' || url.hostname.endsWith('.localhost')
+  if (!isHttps && !isLocalhost && !e.ALLOW_HTTP) {
+    throw new Error(
+      'PUBLIC_URL uses plain http. Passwords and receipts would travel unencrypted. ' +
+        'Use https, or set ALLOW_HTTP=true for testing in a trusted network.',
+    )
+  }
+  return {
+    databaseUrl: e.DATABASE_URL,
+    origin: url.origin,
+    hostname: url.hostname,
+    isHttps,
+    passkeysAvailable: (isHttps || isLocalhost) && !isIpAddress(url.hostname),
+    authSecret: e.AUTH_SECRET,
+    port: e.PORT,
+    host: e.HOST,
+    require2fa: e.REQUIRE_2FA,
+    trustedProxies: e.TRUSTED_PROXIES.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    logLevel: e.LOG_LEVEL,
+    webDir: e.WEB_DIR ? resolve(e.WEB_DIR) : undefined,
+    migrationsDir: e.MIGRATIONS_DIR || undefined,
+    loginHistoryDays: e.LOGIN_HISTORY_DAYS,
+  }
+}

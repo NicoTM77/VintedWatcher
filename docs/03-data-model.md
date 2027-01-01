@@ -103,6 +103,7 @@ Every movement of money is one entry. Reports that follow payment dates use only
 | `tax_year` | Year, turnover limits, lock date |
 | `settings` | Business details and preferences |
 | `account`, `session`, login methods | Login. The exact tables follow the login library |
+| `setup_code` | Hash of the one-time setup code |
 | `auth_event` | Login history, see [02-architecture.md](02-architecture.md#login-history) |
 | `backup_run` | Time, result and size of each backup |
 

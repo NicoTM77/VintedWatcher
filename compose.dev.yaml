@@ -1,0 +1,18 @@
+# PostgreSQL for local development and tests. The data is kept in RAM and lost on stop.
+name: vintedwatcher-dev
+services:
+  db:
+    image: postgres:18-alpine
+    command: postgres -c fsync=off -c shared_buffers=32MB
+    environment:
+      POSTGRES_USER: vintedwatcher
+      POSTGRES_PASSWORD: development
+      POSTGRES_DB: vintedwatcher
+    tmpfs:
+      - /var/lib/postgresql
+    ports:
+      - "127.0.0.1:54329:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vintedwatcher"]
+      interval: 1s
+      retries: 30

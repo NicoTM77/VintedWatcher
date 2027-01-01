@@ -76,12 +76,13 @@ An installation may be reachable from the internet, so the login page is treated
 ### Login
 
 - One account. On first start the app writes a one-time setup code to the container log, which is needed to create it. An exposed new installation therefore cannot be claimed by a stranger.
-- The login is built on the maintained library Better Auth instead of custom code. Milestone 1 confirms that it works with this stack and stays within the RAM budget.
+- The login is built on the maintained library Better Auth instead of custom code. Milestone 1 confirmed that it works with this stack. The app uses about 50 MB when idle and peaked at 120 MB during 30 simultaneous logins.
 - Second factor: passkeys, or a password plus a code from an authenticator app (TOTP). Single-use recovery codes are issued during setup.
 - `REQUIRE_2FA` is on by default. It can be turned off for testing. The app then shows a permanent warning.
 - Repeated failures slow down further attempts, per address and for the account. The account is never locked completely, so an attacker cannot lock out the owner.
-- Sensitive actions ask for the login again: unlocking a tax year, changing login methods, downloading a full export.
-- If all login methods are lost, a command run inside the container resets them. There is no reset by email.
+- After 10 wrong authenticator codes in a row, codes are refused for 15 minutes. Only someone who knows the password can trigger this, and passkeys keep working.
+- Sensitive actions need a login that is at most 10 minutes old: unlocking a tax year, changing login methods, downloading a full export.
+- If all login methods are lost, the command `reset-login` inside the container removes them and prints a new setup code. There is no reset by email.
 
 ### HTTP and HTTPS
 
@@ -101,7 +102,7 @@ An installation may be reachable from the internet, so the login page is treated
 - The `auth_event` table records successful and failed logins, logouts, changes to login methods and ended sessions, with time, method, IP address and browser.
 - Settings show this history and all active sessions, which can be ended individually.
 - The dashboard shows a notice after a login from a new device and after a series of failed attempts. No email is sent.
-- Entries are deleted after 12 months by default. This history is separate from the change log for tax records, which is kept.
+- Entries are deleted after 365 days by default (`LOGIN_HISTORY_DAYS`). This history is separate from the change log for tax records, which is kept.
 - Failed logins are also written to the container log in a fixed format, so that tools such as fail2ban can use them.
 - The real IP address is taken from the reverse proxy only if the proxy is listed in `TRUSTED_PROXIES`.
 

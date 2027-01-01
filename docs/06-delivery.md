@@ -33,8 +33,8 @@ Each tag covers `linux/amd64` and `linux/arm64`.
 
 1. **Check:** formatting, linting, types, unit tests, and API tests against a real PostgreSQL.
 2. **Build:** one image per platform, each on a native GitHub runner. [ARM64 runners are available for public repositories](https://github.blog/changelog/2025-08-07-arm64-hosted-runners-for-public-repositories-are-now-generally-available/), so slow emulation is not needed.
-3. **Smoke test:** each image starts with an empty database, runs its migrations and answers the health check. Browser tests run on AMD64.
-4. **Publish:** both platform images are combined under the final tags. Tags only move if all earlier steps passed on both platforms.
+3. **Image test:** on both platforms the image starts with an empty database, runs its migrations, answers the health check and passes the browser tests.
+4. **Publish:** exactly the tested images are pushed as `build-amd64` and `build-arm64`, then combined under the final tags. Tags only move if all earlier steps passed on both platforms.
 
 Pull requests run steps 1 to 3 and publish nothing. Publishing uses the built-in `GITHUB_TOKEN` with package write permission in that job only. Third-party actions are pinned to a commit, and Dependabot proposes updates.
 
@@ -42,59 +42,17 @@ After the first publish, the package visibility must be checked in GitHub and se
 
 ## Docker image
 
-- Multi-stage build. The final image contains the Node.js runtime, production dependencies, the server, the compiled frontend, the PostgreSQL 18 client tools for backups and Poppler for reading PDFs.
-- Based on Node.js 26 Alpine. Milestone 1 confirms that sharp works there on both platforms.
+- Multi-stage build. The server is bundled into one file, so the final image needs only the Node.js runtime, the server and the compiled frontend. Later milestones add sharp, the PostgreSQL 18 client tools for backups and Poppler for reading PDFs.
+- Based on Node.js 26 Alpine. Milestone 1 confirmed that sharp works there on both platforms.
 - Runs as a non-root user, listens on port 3000 and provides `/healthz`.
 - Database migrations run at startup, before the server accepts requests.
 
 ## Deployment
 
-The repository will contain a `compose.yaml` like this outline:
+The repository contains a [compose.yaml](../compose.yaml) with the app and PostgreSQL. Both containers are limited to 256 MB, and the app's file system is read-only. Later milestones add:
 
-```yaml
-services:
-  app:
-    image: ghcr.io/nicotm77/vintedwatcher:latest
-    depends_on:
-      db:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgres://vintedwatcher:${DB_PASSWORD}@db:5432/vintedwatcher
-      PUBLIC_URL: ${PUBLIC_URL}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
-      REQUIRE_2FA: ${REQUIRE_2FA:-true}
-      EBAY_CLIENT_ID: ${EBAY_CLIENT_ID:-}
-      EBAY_CLIENT_SECRET: ${EBAY_CLIENT_SECRET:-}
-    volumes:
-      - files:/data
-      - ${BACKUP_DIR:-./backup}:/backup
-    ports:
-      - "127.0.0.1:3000:3000"
-    read_only: true
-    tmpfs:
-      - /tmp
-    mem_limit: 256m
-    restart: unless-stopped
-
-  db:
-    image: postgres:18-alpine
-    command: postgres -c shared_buffers=32MB -c max_connections=20
-    environment:
-      POSTGRES_USER: vintedwatcher
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: vintedwatcher
-    volumes:
-      - db:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vintedwatcher"]
-      interval: 10s
-    mem_limit: 256m
-    restart: unless-stopped
-
-volumes:
-  files:
-  db:
-```
+- Volumes for uploaded files (`/data`) and backups (`/backup`)
+- `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET`
 
 Secrets live in an `.env` file that Git ignores. The repository contains only `.env.example`. The database has no public port.
 

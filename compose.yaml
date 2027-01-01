@@ -1,0 +1,45 @@
+# Runs VintedWatcher with its database. Settings belong into .env, see .env.example.
+name: vintedwatcher
+services:
+  app:
+    image: ghcr.io/nicotm77/vintedwatcher:${IMAGE_TAG:-latest}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://vintedwatcher:${DB_PASSWORD:?is missing in .env}@db:5432/vintedwatcher
+      AUTH_SECRET: ${AUTH_SECRET:?is missing in .env}
+      PUBLIC_URL: ${PUBLIC_URL:?is missing in .env}
+      ALLOW_HTTP: ${ALLOW_HTTP:-false}
+      REQUIRE_2FA: ${REQUIRE_2FA:-true}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      LOGIN_HISTORY_DAYS: ${LOGIN_HISTORY_DAYS:-365}
+    ports:
+      - "${LISTEN:-127.0.0.1:3000}:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    restart: unless-stopped
+
+  db:
+    image: postgres:18-alpine
+    command: postgres -c shared_buffers=32MB -c max_connections=20
+    environment:
+      POSTGRES_USER: vintedwatcher
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: vintedwatcher
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vintedwatcher"]
+      interval: 10s
+      start_period: 30s
+      start_interval: 1s
+    mem_limit: 256m
+    restart: unless-stopped
+
+volumes:
+  db:
