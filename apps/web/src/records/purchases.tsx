@@ -339,11 +339,18 @@ const newEntry = (scope: Scope = 'business'): ItemEntry => ({ key: ++lastKey, ti
 
 /** With a link, the form appears only after the listing was read, so that nothing entered is replaced. */
 export function NewPurchasePage() {
+  const { t } = useI18n()
   const { link } = getRouteApi('/purchases/new').useSearch()
   const navigate = useNavigate()
   const [found, setFound] = useState<ListingResult | null>(null)
   if (link && !found)
-    return <LinkDialog onDone={setFound} onClose={() => navigate({ to: '/purchases', replace: true })} />
+    return (
+      <LinkDialog
+        title={t.byLinkTitle}
+        onDone={setFound}
+        onClose={() => navigate({ to: '/purchases', replace: true })}
+      />
+    )
   return <PurchaseForm {...(link && found ? { found } : {})} />
 }
 const entryOf = (listing: Listing): ItemEntry => {

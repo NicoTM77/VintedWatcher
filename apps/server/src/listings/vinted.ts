@@ -1,5 +1,5 @@
 import type { Listing } from '@vw/shared'
-import { at, cents, isObject, type Json, prices, text } from './fields.ts'
+import { at, cents, isObject, type Json, listedSince, prices, text } from './fields.ts'
 
 /**
  * The page brings its data along as rows of the form `id:json`, cut into pieces for several scripts.
@@ -140,6 +140,7 @@ export function readVinted(html: string): { listing: Listing; photoUrl: string |
           : cents(at(services, 'shipping', 'finalPrice', 'amount')),
         cents(at(services, 'buyerProtection', 'finalPrice', 'amount')),
       ),
+      listed: listedSince(attribute(/^upload_date$/)),
       // Professional sellers can be taxed in different ways, so that stays open.
       supplierVatType: seller?.business === false ? 'private' : 'unknown',
       supplierUsername: text(seller?.name, 100),

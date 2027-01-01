@@ -1,4 +1,4 @@
-import type { Listing } from '@vw/shared'
+import { type Listing, today } from '@vw/shared'
 import { at, cents, isObject, type Json, prices, text } from './fields.ts'
 import { type Http, type HttpResponse, ListingError } from './http.ts'
 import type { Link } from './link.ts'
@@ -86,6 +86,8 @@ export function readEbay(item: Json): { listing: Listing; photoUrl: string | nul
       .join(' ')
   const material = text(item.material, 200)
   const photo = at(item, 'image', 'imageUrl')
+  const created = new Date(String(item.itemCreationDate))
+  const listedOn = Number.isNaN(created.getTime()) ? null : today(created)
   return {
     listing: {
       title,
@@ -107,6 +109,7 @@ export function readEbay(item: Json): { listing: Listing; photoUrl: string | nul
         shipping.length > 0 ? Math.min(...shipping) : null,
         null,
       ),
+      listed: listedOn ? { from: listedOn, to: listedOn } : null,
       supplierVatType: seller.sellerAccountType === 'INDIVIDUAL' ? 'private' : 'unknown',
       supplierUsername: text(seller.username, 100),
       supplierName: text(at(legal, 'name'), 200),

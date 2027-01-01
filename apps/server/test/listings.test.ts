@@ -1,5 +1,6 @@
 import type { ListingResult } from '@vw/shared'
 import { afterEach, describe, expect, test } from 'vitest'
+import { listedSince } from '../src/listings/fields.ts'
 import type { Http, HttpRequest, HttpResponse } from '../src/listings/http.ts'
 import { http, isPublicAddress, ListingError } from '../src/listings/http.ts'
 import { findLink } from '../src/listings/link.ts'
@@ -30,6 +31,7 @@ function page({ business = false, currency = 'EUR', pickup = false, ld = true } 
           { code: 'status', data: { title: 'Zustand', value: 'Gut' } },
           { code: 'material', data: { title: 'Material', value: 'Ton' } },
           { code: 'color', data: { title: 'Farbe', value: 'Blau' } },
+          { code: 'upload_date', data: { title: 'Hochgeladen', value: '3 Wochen' } },
         ],
       }),
       part('breadcrumbs', {
@@ -114,6 +116,7 @@ describe('reading a Vinted page', () => {
         goodsCents: 1600,
         shippingCents: 299,
         feeCents: 150,
+        listed: { from: expect.any(String), to: expect.any(String) },
         original: null,
         supplierVatType: 'private',
         supplierUsername: 'erika_test',
@@ -136,6 +139,18 @@ describe('reading a Vinted page', () => {
       feeCents: null,
       original: { currency: 'PLN', cents: 1600 },
     })
+  })
+  test('reads how long it has been online', () => {
+    const now = Date.parse('2026-05-20T10:00:00Z')
+    const since = (age: unknown) => listedSince(age, now)
+    expect(since('5 Min.')).toEqual({ from: '2026-05-20', to: '2026-05-20' })
+    expect(since('20 h')).toEqual({ from: '2026-05-19', to: '2026-05-19' })
+    expect(since('1 Tag')).toEqual({ from: '2026-05-18', to: '2026-05-19' })
+    expect(since('vor 3 Tagen')).toEqual({ from: '2026-05-16', to: '2026-05-17' })
+    expect(since('2 Wochen')).toEqual({ from: '2026-04-29', to: '2026-05-06' })
+    expect(since('einem Monat')).toEqual({ from: '2026-03-20', to: '2026-04-20' })
+    for (const other of ['il y a 2 jours', '', undefined, 'bald', '9999 Tage'])
+      expect(since(other)).toBeNull()
   })
   test('other pages are not listings', () => {
     expect(readVinted('<title>Just a moment...</title>')).toBeNull()
@@ -266,6 +281,7 @@ describe('looking up a link', () => {
         { shippingCost: { value: '6.99', currency: 'EUR' } },
         { shippingCost: { value: '4.50', currency: 'EUR' } },
       ],
+      itemCreationDate: '2026-04-30T23:30:00.000Z',
       condition: 'Gebraucht',
       categoryPath: 'Haus|Küche|Kannen',
       seller: {
@@ -295,6 +311,7 @@ describe('looking up a link', () => {
         title: 'Alte Kanne',
         goodsCents: 2490,
         shippingCents: 450,
+        listed: { from: '2026-05-01', to: '2026-05-01' },
         category: 'Haus / Küche / Kannen',
         supplierVatType: 'unknown',
         supplierUsername: 'muster_shop',

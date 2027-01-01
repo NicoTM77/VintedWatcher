@@ -5,6 +5,7 @@ import {
   allocate,
   type Carrier,
   type ItemRow,
+  type ListingResult,
   type NoPurchase,
   nextSaleStatus,
   noPurchaseReasons,
@@ -20,7 +21,7 @@ import {
   splitEqually,
   today,
 } from '@vw/shared'
-import { Plus, Tag, X } from 'lucide-react'
+import { Link2, Plus, Tag, X } from 'lucide-react'
 import { useState } from 'react'
 import { api, queries } from '../api.ts'
 import { useI18n } from '../i18n.tsx'
@@ -57,6 +58,7 @@ import {
 import { ItemLine, ScopeFilter } from './items.tsx'
 import { LinkButton } from './links.tsx'
 import { countsOf, Rows } from './list.tsx'
+import { LinkDialog, photoFile, SaleListingSummary, saleFromListing } from './listing.tsx'
 import { Origin, Trade, TradeCard } from './trade.tsx'
 
 type BulkStatus = 'offered' | 'sent' | 'received' | 'completed'
@@ -354,6 +356,7 @@ const kindsFor = (status: SaleStatus): AttachmentKind[] =>
 export function SalePage() {
   const { t, money, day } = useI18n()
   const { id } = getRouteApi('/sales/$id').useParams()
+  const { photo } = getRouteApi('/sales/$id').useSearch()
   const { data: s } = useSuspenseQuery(queries.sale(id))
   const [dialog, setDialog] = useState<SaleStatus | 'other' | null>(null)
   const next = nextSaleStatus(s.status)
@@ -365,10 +368,17 @@ export function SalePage() {
       <PageTitle
         title={s.itemCount > 1 && !s.listingTitle ? `${s.title} ${t.andMore(s.itemCount - 1)}` : s.title}
       >
-        <LinkButton look="secondary" to="/sales/$id/edit" params={{ id }}>
-          {t.edit}
-        </LinkButton>
+        <span className="flex flex-wrap gap-2">
+          <LinkButton look="secondary" to="/sales/$id/edit" params={{ id }} search={{ link: true }}>
+            <Link2 size={18} aria-hidden />
+            {t.enrich}
+          </LinkButton>
+          <LinkButton look="secondary" to="/sales/$id/edit" params={{ id }}>
+            {t.edit}
+          </LinkButton>
+        </span>
       </PageTitle>
+      {photo === 'missing' && <ErrorText error="PHOTO_NOT_SAVED" />}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="flex items-center gap-2">
@@ -502,11 +512,23 @@ function NewSaleOf({ id }: { id: string }) {
 }
 export function EditSalePage() {
   const { id } = getRouteApi('/sales/$id/edit').useParams()
+  const { t } = useI18n()
+  const { link } = getRouteApi('/sales/$id/edit').useSearch()
+  const navigate = useNavigate()
   const { data } = useSuspenseQuery(queries.sale(id))
-  return <SaleForm sale={data} />
+  const [found, setFound] = useState<ListingResult | null>(null)
+  if (link && !found)
+    return (
+      <LinkDialog
+        title={t.enrichTitle}
+        onDone={setFound}
+        onClose={() => navigate({ to: '/sales/$id', params: { id }, replace: true })}
+      />
+    )
+  return <SaleForm sale={data} {...(link && found ? { found } : {})} />
 }
 
-function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
+function SaleForm({ sale: s, item, found }: { sale?: SaleDetail; item?: ItemRow; found?: ListingResult }) {
   const { t, moneyInput } = useI18n()
   const navigate = useNavigate()
   const { data: accounts } = useSuspenseQuery(queries.accounts)
@@ -525,19 +547,24 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
   })
   // The account that usually sells this kind of item is suggested.
   const suggested = usable.find((a) => a.defaultScope === (item?.scope ?? 'business')) ?? usable[0]
+  // With a listing, the form starts with its details instead of the saved ones.
+  const listed = s && { ...s, ...(found ? saleFromListing(s, found) : {}) }
+  const [addPhoto, setAddPhoto] = useState(
+    !s?.attachments.some((a) => a.kind === 'listing_photo' && !a.voidReason),
+  )
   const form = useForm({
     salesAccountId: s?.salesAccountId ?? suggested?.id ?? '',
-    listingTitle: s?.listingTitle ?? '',
+    listingTitle: listed?.listingTitle ?? '',
     vatType: (s ? (s.vatType ?? '') : (suggested?.defaultVatType ?? '')) as string,
     status: (s?.status ?? 'offered') as string,
-    asking: moneyInput(s?.askingCents ?? null),
+    asking: moneyInput(listed?.askingCents ?? null),
     price: moneyInput(s?.priceCents ?? null),
     shippingCharged: s?.shippingChargedCents ? moneyInput(s.shippingChargedCents) : '',
     credited: moneyInput(s?.creditedCents ?? null),
     refund: moneyInput(s?.refundCents ?? null),
     refundOn: s?.refundOn ?? '',
     compensation: moneyInput(s?.compensationCents ?? null),
-    offeredOn: s ? (s.offeredOn ?? '') : today(),
+    offeredOn: listed ? (listed.offeredOn ?? '') : today(),
     soldOn: s ? (s.soldOn ?? '') : today(),
     sentOn: s?.sentOn ?? '',
     receivedOn: s?.receivedOn ?? '',
@@ -548,8 +575,8 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
     buyerUsername: s?.buyerUsername ?? '',
     carrier: (s?.carrier ?? '') as string,
     tracking: s?.trackingNumber ?? '',
-    listingUrl: s?.listingUrl ?? '',
-    externalId: s?.externalId ?? '',
+    listingUrl: listed?.listingUrl ?? '',
+    externalId: listed?.externalId ?? '',
     notes: s?.notes ?? '',
   })
   const v = form.values
@@ -611,11 +638,16 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
       }
       if (s) {
         await api.updateSale(s.id, { ...fields, version: s.version })
-        return s.id
+        const photo = addPhoto && found ? photoFile(found) : null
+        if (!photo) return { id: s.id }
+        // The sale is saved already. Without the photo it only needs a notice.
+        const saved = await api.upload('sale', s.id, 'listing_photo', photo).catch(() => null)
+        return { id: s.id, photo: saved ? undefined : ('missing' as const) }
       }
-      return (await api.createSale({ ...fields, status: status as (typeof saleSteps)[number] })).id
+      return await api.createSale({ ...fields, status: status as (typeof saleSteps)[number] })
     },
-    (id) => navigate({ to: '/sales/$id', params: { id }, replace: true }),
+    ({ id, photo }: { id: string; photo?: 'missing' | undefined }) =>
+      navigate({ to: '/sales/$id', params: { id }, search: photo ? { photo } : {}, replace: true }),
   )
   const save = () => {
     const shares = parts.map((p) => parseCents(p.share))
@@ -638,6 +670,7 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
   return (
     <form className="mx-auto max-w-2xl space-y-4" onSubmit={submit(save)}>
       <PageTitle title={s ? t.edit : t.newSale} />
+      {s && found && <SaleListingSummary sale={s} result={found} photo={addPhoto} onPhoto={setAddPhoto} />}
       <Card title={t.chooseItems}>
         <ul className="space-y-2">
           {parts.map((part) => (

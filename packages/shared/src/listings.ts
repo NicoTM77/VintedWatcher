@@ -28,6 +28,8 @@ export interface Listing {
   /** The cheapest shipping option. */
   shippingCents: number | null
   feeCents: number | null
+  /** First and last possible day on which it was put online. Vinted only says "2 weeks ago". */
+  listed: { from: string; to: string } | null
   /** Set instead of `goodsCents` if the price is not in euros. */
   original: { currency: string; cents: number } | null
   supplierVatType: SupplierVatType

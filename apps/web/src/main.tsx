@@ -158,6 +158,10 @@ const oneOf = <T extends string>(values: readonly T[], value: unknown) => values
 const text = (value: unknown) =>
   typeof value === 'string' || typeof value === 'number' ? String(value) : undefined
 type Search = Record<string, unknown>
+/** The form starts with the link of a listing. */
+const startWithLink = (s: Search): { link?: true } => (s.link === true ? { link: true } : {})
+/** Everything but the photo of the listing was saved. */
+const photoNotice = (s: Search): { photo?: 'missing' } => (s.photo === 'missing' ? { photo: 'missing' } : {})
 
 const routes = [
   createRoute({
@@ -174,14 +178,13 @@ const routes = [
     getParentRoute: () => root,
     path: '/purchases/new',
     component: NewPurchasePage,
-    /** Starts with the link of a listing. */
-    validateSearch: (s: Search): { link?: true } => (s.link === true ? { link: true } : {}),
+    validateSearch: startWithLink,
   }),
   createRoute({
     getParentRoute: () => root,
     path: '/purchases/$id',
     component: PurchasePage,
-    validateSearch: (s: Search): { photo?: 'missing' } => (s.photo === 'missing' ? { photo: 'missing' } : {}),
+    validateSearch: photoNotice,
   }),
   createRoute({ getParentRoute: () => root, path: '/purchases/$id/edit', component: EditPurchasePage }),
   createRoute({
@@ -224,8 +227,18 @@ const routes = [
     component: NewSalePage,
     validateSearch: (s: Search): { item?: string | undefined } => ({ item: text(s.item) }),
   }),
-  createRoute({ getParentRoute: () => root, path: '/sales/$id', component: SalePage }),
-  createRoute({ getParentRoute: () => root, path: '/sales/$id/edit', component: EditSalePage }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/sales/$id',
+    component: SalePage,
+    validateSearch: photoNotice,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/sales/$id/edit',
+    component: EditSalePage,
+    validateSearch: startWithLink,
+  }),
   createRoute({ getParentRoute: () => root, path: '/', component: OverviewPage }),
   createRoute({ getParentRoute: () => root, path: '/settings', component: SettingsPage }),
   createRoute({

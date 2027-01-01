@@ -21,6 +21,14 @@ Shared text often contains words around the link, so the app extracts the link. 
 5. The user corrects and completes the fields, then saves.
 6. The main photo is saved with the item, because listings disappear.
 
+### Adding details to a sale
+
+"Add from link" on a sale reads the user's own listing and opens the edit form with the result. A list shows every change with the old value. Nothing is stored until the user saves, and the item of the sale is never changed.
+
+- **Replaced:** listing title, asking price, offering date, link and item number. The photo is attached to the sale.
+- **Kept:** the selling price, because the listing only contains the asking price, and the status.
+- **Offering date:** Vinted only says how long ago something was put online, such as "20 h" or "2 Wochen". The form then takes the latest possible day, marked as approximate. A recorded date that fits stays.
+
 There is no background polling, crawling or login to either platform. The app reads public item pages only, never account data.
 
 ## Vinted
@@ -37,6 +45,7 @@ Tested on 2027-01-01 from a home connection with plain requests. The pages answe
 | Shipping | The cheapest option |
 | Main photo | Yes |
 | Size, material | Yes, if the seller entered them. The material is added to the description |
+| Day it was put online | Approximately, only from sites in German |
 | Username of the seller, private or professional | Yes |
 | Real name or address of the seller | No |
 | Price actually paid, for example after an offer | No |

@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import type { ListingResult } from '../packages/shared/src/index.ts'
 import { expect, expectNoSidewaysScrolling, signInQuickly, test } from './app.ts'
 
@@ -25,6 +26,7 @@ const found: ListingResult = {
     goodsCents: 1600,
     shippingCents: 299,
     feeCents: 150,
+    listed: { from: '2026-02-01', to: '2026-02-08' },
     original: null,
     supplierVatType: 'private',
     supplierUsername: 'erika_test',
@@ -97,7 +99,8 @@ test('a link fills in the purchase and always gives an answer', async ({ page, s
   await expect(page.getByText('Anzeige 1234567.png')).toBeVisible()
 })
 
-test('going on by hand, and a listing that was recorded before', async ({ page, server }) => {
+/** The tests share a server, so the account can exist already. */
+async function openSignedIn(page: Page, server: { url: string; setupCode: string }) {
   await page.setViewportSize({ width: 360, height: 740 })
   await page.goto(server.url)
   if (await page.getByLabel('Einrichtungscode').isVisible()) await signInQuickly(page, server)
@@ -107,6 +110,10 @@ test('going on by hand, and a listing that was recorded before', async ({ page, 
     await page.request.post(`${server.url}/api/auth/sign-in/email`, { headers, data })
     await page.goto(server.url)
   }
+}
+
+test('going on by hand, and a listing that was recorded before', async ({ page, server }) => {
+  await openSignedIn(page, server)
   const { id } = await (
     await page.request.post(`${server.url}/api/v1/purchases`, {
       headers: { origin: server.url },
@@ -145,4 +152,87 @@ test('going on by hand, and a listing that was recorded before', async ({ page, 
   await page.goto(`${server.url}/purchases/new?link=true`)
   await page.getByRole('button', { name: 'Abbrechen' }).click()
   await expect(page.getByRole('heading', { name: 'Einkäufe' })).toBeVisible()
+})
+
+test('a link fills in the edit form of a sale, and only saving changes it', async ({ page, server }) => {
+  await openSignedIn(page, server)
+  const headers = { origin: server.url }
+  const send = async (path: string, data: object) =>
+    (await page.request.post(`${server.url}/api/v1/${path}`, { headers, data })).json()
+  const read = async (path: string) => (await page.request.get(`${server.url}/api/v1/${path}`)).json()
+  const bought = await send('purchases', {
+    source: 'local',
+    status: 'received',
+    orderedOn: '2026-01-02',
+    receivedOn: '2026-01-02',
+    goodsCents: 500,
+    items: [{ title: 'Kanne vom Flohmarkt', color: 'Grün' }],
+  })
+  const itemId = bought.itemIds[0]
+  const [account] = await read('sales-accounts')
+  const { id } = await send('sales', {
+    salesAccountId: account.id,
+    status: 'offered',
+    offeredOn: '2026-03-01',
+    askingCents: 1200,
+    listingTitle: 'Alter Titel',
+    items: [{ itemId }],
+  })
+  const itemBefore = await read(`items/${itemId}`)
+  const saleBefore = await read(`sales/${id}`)
+  await page.route('**/api/v1/listing', (route) => route.fulfill({ json: found }))
+
+  await page.goto(`${server.url}/sales/${id}`)
+  await expectNoSidewaysScrolling(page)
+  await page.getByRole('link', { name: 'Per Link ergänzen' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Verkauf per Link ergänzen' })
+  const enrich = async () => {
+    await dialog.getByLabel('Link von Vinted oder eBay').fill(URL_)
+    await dialog.getByRole('button', { name: 'Anzeige auslesen' }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+  await enrich()
+
+  const summary = page.getByRole('region', { name: 'Aus der Anzeige' })
+  await expect(summary).toContainText('Noch ist nichts gespeichert')
+  await expect(summary.locator('del')).toHaveText(['Alter Titel', '12,00 €', /1\.\s?0?3\.\s?2026/])
+  await expect(summary).toContainText('(ungefähr)')
+  await expect(page.getByLabel('Titel deiner Anzeige')).toHaveValue('Blaue Kanne')
+  await expect(page.getByLabel('Angebotspreis')).toHaveValue('16,00')
+  await expect(page.getByLabel('Angeboten am')).toHaveValue('2026-02-08')
+  await expect(page.getByLabel('Link zur Anzeige')).toHaveValue(URL_)
+  await expect(page.getByLabel('Bestell- oder Artikelnummer')).toHaveValue('1234567')
+  await page.screenshot({ path: 'test-results/enrich-phone.png', fullPage: true })
+  await expectNoSidewaysScrolling(page)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.screenshot({ path: 'test-results/enrich-desktop.png' })
+
+  // Leaving without saving changes nothing.
+  await page.goto(`${server.url}/sales/${id}`)
+  await expect(page.getByRole('heading', { name: 'Alter Titel' })).toBeVisible()
+  await page.screenshot({ path: 'test-results/enrich-button.png' })
+  expect(await read(`sales/${id}`)).toEqual(saleBefore)
+
+  // What was read can still be changed by hand before saving.
+  await page.getByRole('link', { name: 'Per Link ergänzen' }).click()
+  await enrich()
+  await page.getByLabel('Angebotspreis').fill('15')
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.getByRole('heading', { name: 'Blaue Kanne' })).toBeVisible()
+  await expect(page.getByText('Anzeige 1234567.png')).toBeVisible()
+  expect(await read(`sales/${id}`)).toMatchObject({
+    listingTitle: 'Blaue Kanne',
+    askingCents: 1500,
+    offeredOn: '2026-02-08',
+    listingUrl: URL_,
+    externalId: '1234567',
+    status: 'offered',
+  })
+  expect(await read(`items/${itemId}`)).toEqual(itemBefore)
+
+  // The second time everything fits, and the photo is not attached twice.
+  await page.getByRole('link', { name: 'Per Link ergänzen' }).click()
+  await enrich()
+  await expect(summary.locator('del')).toHaveText(['15,00 €'])
+  await expect(summary.getByLabel('Foto der Anzeige anhängen')).not.toBeChecked()
 })
