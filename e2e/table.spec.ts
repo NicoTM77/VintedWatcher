@@ -76,18 +76,22 @@ test('the table shows purchase, sale and receipts of every item', async ({ page,
   await area.evaluate((el) => el.scrollTo(el.scrollWidth, 0))
   await page.screenshot({ path: 'test-results/table-desktop-right.png' })
 
-  for (const [name, file] of [
-    ['Eigenbeleg', 'receipt-pdf'],
-    ['Beleg oder Screenshot', 'receipt-image'],
-  ] as const) {
-    const opened = page.waitForEvent('popup')
-    await row.getByRole('link', { name }).click()
-    const tab = await opened
-    await tab.waitForLoadState()
-    await tab.waitForTimeout(1000)
-    await tab.screenshot({ path: `test-results/${file}.png` })
-    await tab.close()
-  }
+  // The browser of the pipeline cannot show PDFs, so only the delivery is checked here.
+  const own = row.getByRole('link', { name: 'Eigenbeleg' })
+  await expect(own).toHaveAttribute('target', '_blank')
+  const delivery = await own.evaluate(async (a: HTMLAnchorElement) => {
+    const { headers } = await fetch(a.href)
+    return [headers.get('content-type'), headers.get('content-disposition')?.split(';')[0]]
+  })
+  expect(delivery).toEqual(['application/pdf', 'inline'])
+
+  const opened = page.waitForEvent('popup')
+  await row.getByRole('link', { name: 'Beleg oder Screenshot' }).click()
+  const tab = await opened
+  await expect
+    .poll(() => tab.evaluate(() => document.querySelector('img')?.naturalWidth ?? 0))
+    .toBeGreaterThan(0)
+  await tab.close()
 
   await page.setViewportSize({ width: 360, height: 740 })
   await area.evaluate((el) => el.scrollTo(300, 0))
