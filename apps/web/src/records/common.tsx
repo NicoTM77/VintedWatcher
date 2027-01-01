@@ -567,7 +567,7 @@ export function StatusFilter<S extends string>({
   const all = Object.values<number | undefined>(counts).reduce<number>((a, b) => a + (b ?? 0), 0)
   const shown = (Object.entries(options) as [S, string][]).filter(([key]) => counts[key] || key === value)
   return (
-    <fieldset className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+    <fieldset className="-mx-4 min-w-0 overflow-x-auto px-4 md:mx-0 md:px-0">
       <legend className="sr-only">{t.status}</legend>
       <div className="flex w-max gap-2 py-1 md:w-auto md:flex-wrap">
         {[

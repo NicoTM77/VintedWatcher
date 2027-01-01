@@ -172,6 +172,15 @@ export async function addAuthenticator(page: Page): Promise<CDPSession> {
 }
 
 export async function expectNoSidewaysScrolling(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-  expect(overflow).toBeLessThanOrEqual(0)
+  // Fonts differ between devices, so it must also fit with slightly wider letters.
+  const overflow = await page.evaluate(() => {
+    const root = document.documentElement
+    const measure = () => root.scrollWidth - window.innerWidth
+    const normal = measure()
+    root.style.letterSpacing = '0.04em'
+    const wide = measure()
+    root.style.letterSpacing = ''
+    return { normal, wide }
+  })
+  expect(overflow).toEqual({ normal: 0, wide: 0 })
 }
