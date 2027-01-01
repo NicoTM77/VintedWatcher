@@ -1,0 +1,30 @@
+{
+  "name": "vintedwatcher",
+  "version": "0.9.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev:server": "pnpm --filter @vw/server dev",
+    "dev:web": "pnpm --filter @vw/web dev",
+    "build": "pnpm --filter @vw/web build && pnpm --filter @vw/server build",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc --noEmit && pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "otpauth": "^9.6.0",
+    "pg": "^8.23.1",
+    "typescript": "^7.1.2"
+  }
+}

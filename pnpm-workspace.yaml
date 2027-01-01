@@ -1,0 +1,14 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Install scripts stay blocked. Both ship their binaries as packages and work without a script.
+allowBuilds:
+  esbuild: false
+  sharp: false
+
+# Newer versions than the packages ask for, because the older ones have known weaknesses.
+# None of them was reachable in the app. Remove an entry once the package asks for a fixed version itself.
+overrides:
+  glob: ^15.0.14
+  "@esbuild-kit/core-utils>esbuild": ^0.28.2

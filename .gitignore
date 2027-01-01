@@ -1,0 +1,29 @@
+# Real user data, never commit
+/private/
+data/
+/backup/
+*.xlsx
+*.xls
+*.xlsm
+*.ods
+*.numbers
+*.csv
+*.tsv
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.log
+
+# System files
+.DS_Store
+
+# Test output
+/test-results/
+/playwright-report/

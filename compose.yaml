@@ -1,0 +1,63 @@
+# Runs VintedWatcher with its database. Settings belong into .env, see .env.example.
+name: vintedwatcher
+services:
+  app:
+    image: ghcr.io/nicotm77/vintedwatcher:${IMAGE_TAG:-latest}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://vintedwatcher:${DB_PASSWORD:?is missing in .env}@db:5432/vintedwatcher
+      AUTH_SECRET: ${AUTH_SECRET:?is missing in .env}
+      PUBLIC_URL: ${PUBLIC_URL:?is missing in .env}
+      ALLOW_HTTP: ${ALLOW_HTTP:-false}
+      REQUIRE_2FA: ${REQUIRE_2FA:-true}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
+      LOGIN_HISTORY_DAYS: ${LOGIN_HISTORY_DAYS:-365}
+      EBAY_CLIENT_ID: ${EBAY_CLIENT_ID:-}
+      EBAY_CLIENT_SECRET: ${EBAY_CLIENT_SECRET:-}
+    volumes:
+      - files:/data
+      - ${BACKUP_PATH:-backup}:/backup
+    ports:
+      - "${LISTEN:-127.0.0.1:3000}:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 200
+    logging: &logging
+      options: { max-size: 10m, max-file: "3" }
+    restart: unless-stopped
+
+  db:
+    image: postgres:18-alpine
+    command: postgres -c shared_buffers=32MB -c max_connections=20
+    environment:
+      POSTGRES_USER: vintedwatcher
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: vintedwatcher
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vintedwatcher"]
+      interval: 10s
+      start_period: 30s
+      start_interval: 1s
+    # What PostgreSQL needs to hand its files to its own user at the start.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 200
+    logging: *logging
+    restart: unless-stopped
+
+volumes:
+  files:
+  db:
+  # Only used if BACKUP_PATH is empty.
+  backup:
