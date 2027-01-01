@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@simplewebauthn/browser": "13.3.0",
+    "@simplewebauthn/browser": "14.2.0",
     "@tanstack/react-query": "^5.109.0",
     "@tanstack/react-router": "^1.172.1",
     "@vw/shared": "workspace:*",
