@@ -1,0 +1,71 @@
+# VintedWatcher technical specification
+
+Status: draft for review, 2027-01-01. No code exists yet.
+
+VintedWatcher is a self-hosted web app for a reseller. It records what was bought, what was sold, and the receipts and shipping labels that belong to each transaction, so that the yearly tax figures can be produced from complete records.
+
+## Documents
+
+| Document | Content |
+| --- | --- |
+| [01-requirements.md](01-requirements.md) | Scope, workflows, statuses, what is left out |
+| [02-architecture.md](02-architecture.md) | Stack, file storage, RAM budget, security, backup |
+| [03-data-model.md](03-data-model.md) | Tables, relations, rules |
+| [04-link-import.md](04-link-import.md) | Reading Vinted and eBay links |
+| [05-tax-and-reports.md](05-tax-and-reports.md) | German tax rules the app supports, reports, exports |
+| [06-delivery.md](06-delivery.md) | Branches, CI, Docker images, releases, deployment |
+| [07-vinted-file-import.md](07-vinted-file-import.md) | Importing files downloaded from Vinted |
+
+## Decisions
+
+| Topic | Decision | Reason |
+| --- | --- | --- |
+| Target user | Resellers in Germany, with or without VAT. One user per installation | Project requirement |
+| VAT | Small business rule, standard VAT and margin scheme in version 1 | Affects the data model, costly to add later |
+| Vinted files | Import of files the user downloads from Vinted | Avoids typing in every order |
+| Accounts | Standalone, no connection to Vinted or eBay accounts | Project requirement |
+| Private items | Recorded and marked, outside business figures | Sellers may use one account for both |
+| End of a sale | Money is in the platform balance | Gives the booking date |
+| Language | TypeScript for frontend and backend | Project requirement |
+| Frontend | React, Vite, Tailwind CSS, installable as a PWA | Responsive, static files, no server rendering in RAM |
+| Backend | Node.js 26 LTS with Fastify | Small, schema validation built in |
+| Database | PostgreSQL 18 | Constraints and triggers protect tax records; can be tuned for low memory |
+| Photos and PDFs | Files on disk, metadata in the database | Keeps database memory and backups small |
+| Vinted links | One request to the page when the user submits a link | The page contains structured item data |
+| eBay links | Official Browse API only | eBay forbids automated page access |
+| Operation | Runs locally or on a hosted server behind a reverse proxy | Project requirement |
+| Login | Passkeys or password plus authenticator code; optional only for testing | The login page may be public |
+| Backup | Nightly to a local directory; network storage is mounted by the administrator | Project requirement |
+| Release | Merging into `main` publishes the version and `latest` | Project requirement |
+| Images | `ghcr.io/nicotm77/vintedwatcher` for AMD64 and ARM64 | Required |
+
+## Open questions
+
+Technical, to be answered by tests in milestone 0:
+
+1. Does Vinted answer requests from a hosted server? If not, Vinted items are entered by hand there.
+2. What does a Vinted page return once the item is sold, reserved or deleted?
+3. Does the eBay API return ended listings, and does it need separate approval for production use?
+4. What do the original Vinted files look like, and do the rules for telling purchases from sales hold?
+
+To be confirmed with a tax adviser, because the answers change the figures:
+
+1. On which day does a Vinted sale count as received: when the amount is credited to the Vinted balance, or when it reaches the bank account? The app stores both dates and uses the balance date by default.
+2. How should goods be valued that move from private property into the business?
+3. Is compensation for a lost parcel part of turnover for the § 19 UStG limits?
+4. How should a private seller be recorded when Vinted does not reveal their address? See [05-tax-and-reports.md](05-tax-and-reports.md#goods-received).
+5. Does the margin scheme apply to items moved from private property into the business?
+6. Do buyer protection and shipping belong to the purchase price when the margin is calculated?
+7. Which platform invoices allow a VAT deduction, and when does reverse charge apply?
+
+## Milestones
+
+| No. | Result |
+| --- | --- |
+| 0 | Tests with links and original Vinted files that answer the technical questions above |
+| 1 | Repository skeleton, CI, `:dev` image for both platforms, login with second factor and login history |
+| 2 | Purchases, items, sales, statuses, private marking, file upload |
+| 3 | Link import and sharing from the iPhone |
+| 4 | Import of Vinted files and workbooks with bulk review |
+| 5 | Ledger, VAT and margin scheme, reports, exports, year lock, self-issued receipts |
+| 6 | Nightly backup, restore test, memory measurement, release 1.0.0 |

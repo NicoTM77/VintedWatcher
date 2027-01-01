@@ -1,0 +1,118 @@
+# Data model
+
+## Relations
+
+```mermaid
+erDiagram
+    PURCHASE |o--o{ ITEM : contains
+    SALES_ACCOUNT ||--o{ SALE : "sold through"
+    SALE ||--o{ SALE_ITEM : contains
+    ITEM ||--o{ SALE_ITEM : "offered in"
+    PURCHASE ||--o{ LEDGER_ENTRY : "paid by"
+    SALE ||--o{ LEDGER_ENTRY : "paid by"
+    PURCHASE ||--o{ ATTACHMENT : has
+    SALE ||--o{ ATTACHMENT : has
+    ITEM ||--o{ ATTACHMENT : has
+    LEDGER_ENTRY ||--o{ ATTACHMENT : has
+```
+
+## Tables
+
+### purchase
+
+| Field | Note |
+| --- | --- |
+| `source` | `vinted`, `ebay`, `classifieds`, `local`, `private_stock`, `other` |
+| `source_url`, `external_id` | Link and platform item number |
+| `status` | See [01-requirements.md](01-requirements.md#buying) |
+| `ordered_on`, `received_on` | Dates |
+| `supplier_vat_type` | `private`, `small_business`, `margin_scheme`, `vat_invoice`, `unknown` |
+| `supplier_name`, `supplier_address`, `supplier_username` | Name and address are needed for the goods received record |
+| `goods_cents`, `shipping_cents`, `fee_cents` | Fee is buyer protection, for example |
+| `original_currency`, `original_amount` | Only for purchases not made in euros |
+| `notes` | Free text |
+
+### item
+
+| Field | Note |
+| --- | --- |
+| `number` | Readable stock number such as `2027-0042` |
+| `scope` | `business` or `private` |
+| `purchase_id` | Required for business items, optional for private ones |
+| `title`, `description`, `brand`, `category`, `size`, `color`, `condition` | Filled from the link where possible |
+| `cost_cents` | Share of the purchase total |
+
+Whether an item is in stock, offered or sold is derived from its purchase and sales. It is not stored twice.
+
+### sales_account
+
+| Field | Note |
+| --- | --- |
+| `platform`, `name` | For example Vinted and a display name. No login data |
+| `default_scope` | `business` or `private` |
+| `is_active` | Old accounts stay for past sales |
+
+### sale and sale_item
+
+| Field | Note |
+| --- | --- |
+| `sales_account_id`, `listing_url`, `external_id` | Where it is offered |
+| `scope` | Same as all of its items |
+| `status` | See [01-requirements.md](01-requirements.md#selling) |
+| `offered_on`, `sold_on`, `sent_on`, `received_on`, `completed_on`, `ended_on` | Dates |
+| `asking_cents`, `price_cents`, `shipping_charged_cents` | Shipping only if the buyer pays it to the seller |
+| `buyer_name`, `buyer_address`, `buyer_username` | Optional |
+| `carrier`, `tracking_number` | Optional |
+
+`sale_item` links a sale to its items and stores each item's share of the price, its VAT treatment (`private`, `small_business`, `margin`, `standard`) and its VAT rate. Calculated VAT amounts are stored when the period is closed.
+
+### ledger_entry
+
+Every movement of money is one entry. Reports that follow payment dates use only this table.
+
+| Field | Note |
+| --- | --- |
+| `scope` | `business` or `private`. Business reports use only business entries |
+| `booked_on` | Date that decides the tax year. For Vinted sales, the day the money is in the balance |
+| `bank_on` | Date the money reached the bank, if different |
+| `direction` | `in` or `out` |
+| `category` | `sale`, `goods`, `inbound_shipping`, `outbound_shipping`, `platform_fee`, `advertising` (such as paid listing boosts), `packaging`, `refund_given`, `refund_received`, `compensation`, `vat_payment`, `vat_refund`, `other` |
+| `amount_cents` | Gross amount, always positive |
+| `vat_cents`, `vat_rate`, `vat_kind` | VAT shown on an invoice. Kind: `none`, `deductible`, `not_deductible`, `foreign`, `reverse_charge` |
+| `purchase_id`, `sale_id` | At most one is set; neither for general expenses |
+| `description` | Required for general expenses |
+
+### attachment
+
+| Field | Note |
+| --- | --- |
+| `kind` | `receipt`, `invoice`, `self_issued_receipt`, `shipping_label`, `dropoff_receipt`, `listing_photo`, `item_photo`, `other` |
+| `purchase_id`, `sale_id`, `item_id`, `ledger_entry_id` | Exactly one is set |
+| `path`, `original_name`, `mime_type`, `size_bytes`, `sha256` | See [02-architecture.md](02-architecture.md#file-storage) |
+| `voided_at`, `void_reason` | Marks a wrong upload; the file is kept |
+
+### Supporting tables
+
+| Table | Content |
+| --- | --- |
+| `audit_log` | Time, record, action, values before and after |
+| `import_batch`, `import_row` | Uploaded rows waiting for review, their key, links, suggestions and the decision made |
+| `payout` | Transfers from the platform balance to the bank. Not income |
+| `vat_status` | Start date, status, basis, filing period, margin method |
+| `vat_period` | Period, stored results, closing date |
+| `tax_year` | Year, turnover limits, lock date |
+| `settings` | Business details and preferences |
+| `account`, `session`, login methods | Login. The exact tables follow the login library |
+| `auth_event` | Login history, see [02-architecture.md](02-architecture.md#login-history) |
+| `backup_run` | Time, result and size of each backup |
+
+## Rules
+
+1. Amounts are whole cents in `bigint` columns. Floating point is never used for money.
+2. Tax dates are plain dates in the `Europe/Berlin` time zone. Technical timestamps are stored in UTC.
+3. Item costs add up to the purchase total. Sale shares add up to the sale price. Remaining cents from a split go to the first item.
+4. An item can be in only one active or completed sale at a time.
+5. Purchases, sales, ledger entries and attachments are not deleted once saved. They are cancelled or voided and remain visible. Unsaved import previews are discarded.
+6. Every change to these records adds an `audit_log` row in the same transaction. A database trigger rejects updates and deletions on `audit_log`.
+7. A sale and its items have the same scope. If a bundle mixes scopes, its payment is split into one ledger entry per scope.
+8. Records that affect a closed VAT period or a locked year cannot be changed. Unlocking requires a reason and is logged.
