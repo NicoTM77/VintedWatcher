@@ -1,5 +1,7 @@
 # Vinted file import
 
+Planned for milestone 4. Nothing of this exists in version 0.9.
+
 Vinted lets users download data about their own account. VintedWatcher imports these files, so orders do not have to be typed in. The user downloads the files and uploads them. The app never connects to the account.
 
 ## Files

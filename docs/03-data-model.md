@@ -1,5 +1,7 @@
 # Data model
 
+`ledger_entry`, `import_batch`, `import_row`, `payout`, `vat_status`, `vat_period` and `tax_year` are planned for milestones 4 and 5. Everything else exists.
+
 ## Relations
 
 ```mermaid
@@ -13,7 +15,8 @@ erDiagram
     PURCHASE ||--o{ ATTACHMENT : has
     SALE ||--o{ ATTACHMENT : has
     ITEM ||--o{ ATTACHMENT : has
-    LEDGER_ENTRY ||--o{ ATTACHMENT : has
+    EXPENSE ||--o{ ATTACHMENT : has
+    EXPENSE ||--o| LEDGER_ENTRY : "paid by"
 ```
 
 ## Tables
@@ -74,7 +77,7 @@ The view `item_trade` gives the buying price and the proceeds of each item. Shar
 | `asking_cents`, `price_cents`, `shipping_charged_cents` | Shipping only if the buyer pays it to the seller |
 | `credited_cents`, `refund_cents`, `refund_on`, `compensation_cents` | Amounts asked for along the way. Milestone 5 creates the ledger entries from them |
 | `buyer_name`, `buyer_address`, `buyer_username` | Optional |
-| `carrier`, `tracking_number` | Optional |
+| `carrier`, `tracking_number`, `notes` | Optional |
 
 `sale_item` links a sale to its items and stores each item's share of the price. Milestone 5 adds other VAT rates. Calculated VAT amounts are stored when the period is closed.
 
@@ -92,7 +95,7 @@ What the business pays for besides goods. From milestone 5 on, each valid expens
 
 ### ledger_entry
 
-Every movement of money is one entry. Reports that follow payment dates use only this table.
+Planned for milestone 5. Every movement of money is one entry. Reports that follow payment dates use only this table.
 
 | Field | Note |
 | --- | --- |
@@ -112,7 +115,7 @@ Every movement of money is one entry. Reports that follow payment dates use only
 | --- | --- |
 | `kind` | `receipt`, `invoice`, `self_issued_receipt`, `shipping_label`, `dropoff_receipt`, `listing_photo`, `item_photo`, `other` |
 | `purchase_id`, `sale_id`, `item_id`, `expense_id` | Exactly one is set |
-| `path`, `original_name`, `mime_type`, `size_bytes`, `sha256` | See [02-architecture.md](02-architecture.md#file-storage) |
+| `path`, `thumbnail_path`, `original_name`, `mime_type`, `size_bytes`, `sha256` | See [02-architecture.md](02-architecture.md#file-storage) |
 | `voided_at`, `void_reason` | Marks a wrong upload; the file is kept |
 
 ### Supporting tables
@@ -121,11 +124,11 @@ Every movement of money is one entry. Reports that follow payment dates use only
 | --- | --- |
 | `item_counter` | Last stock number given out per year |
 | `audit_log` | Time, record, action, values before and after |
-| `import_batch`, `import_row` | Uploaded rows waiting for review, their key, links, suggestions and the decision made |
-| `payout` | Transfers from the platform balance to the bank. Not income |
-| `vat_status` | Start date, status, basis, filing period, margin method |
-| `vat_period` | Period, stored results, closing date |
-| `tax_year` | Year, turnover limits, lock date |
+| `import_batch`, `import_row` | Planned. Uploaded rows waiting for review, their key, links, suggestions and the decision made |
+| `payout` | Planned. Transfers from the platform balance to the bank. Not income |
+| `vat_status` | Planned. Start date, status, basis, filing period, margin method |
+| `vat_period` | Planned. Period, stored results, closing date |
+| `tax_year` | Planned. Year, turnover limits, lock date |
 | `settings` | Name, address and place for the next Eigenbeleg. One row |
 | `account`, `session`, login methods | Login. The exact tables follow the login library |
 | `setup_code` | Hash of the one-time setup code |
@@ -141,5 +144,5 @@ Every movement of money is one entry. Reports that follow payment dates use only
 4. An item can be in only one active, completed or lost sale at a time. A unique index in the database enforces this.
 5. Purchases, sales, expenses, ledger entries and attachments are not deleted once saved. They are cancelled or voided and remain visible. Only an item added by mistake can be removed from its purchase, as long as it was never offered and has no files. Two entries that are only placeholders are removed as well, with a log entry: a `draft` sale that is no longer needed, and an item named in a sale once it is linked to the bought item. Unsaved import previews are discarded.
 6. Every change to these records adds an `audit_log` row in the same transaction. A database trigger rejects updates and deletions on `audit_log`.
-7. A sale and its items have the same scope. An ended sale keeps the scope it had. If a bundle mixes scopes, its payment is split into one ledger entry per scope.
-8. Records that affect a closed VAT period or a locked year cannot be changed. Unlocking requires a reason and is logged.
+7. A sale and its items have the same scope. An ended sale keeps the scope it had. Planned: if a bundle mixes scopes, its payment is split into one ledger entry per scope.
+8. Planned: records that affect a closed VAT period or a locked year cannot be changed. Unlocking requires a reason and is logged.

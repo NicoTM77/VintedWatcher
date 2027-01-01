@@ -2,6 +2,8 @@
 
 The app supports both small businesses without VAT (*Kleinunternehmer*) and businesses that charge VAT, including the margin scheme for used goods.
 
+Version 0.9 contains the recording of amounts, the kind of taxation of each sale, the [Eigenbeleg](#goods-received), the [figures of a year](#figures-of-a-year) and the export of the table. Ledger, VAT status and periods, turnover limits, [reports](#reports) and the year lock are planned for milestone 5.
+
 This describes what the software records. It is not tax advice, and the app makes no claim of certified compliance. Statutes were read on 2027-01-01. A tax adviser should confirm the treatment before the first real filing.
 
 ## Rules that shape the software
@@ -95,6 +97,8 @@ An item is open if its VAT or result cannot be calculated. It then counts in the
 
 ## Reports
 
+Planned for milestone 5.
+
 | Report | Content |
 | --- | --- |
 | Income and expenses | Totals by category for the year, as preparation for the EÜR |
@@ -115,8 +119,10 @@ Platforms report sellers to the tax authorities from [30 sales or more than €2
 - The table can be exported as it is, as Excel, CSV or PDF. The file contains every item that matches the search and filters, always with German names. It is not a tax report. Excel gets real dates and amounts, the PDF is made for A4 in landscape.
 - Texts from strangers, such as names of sellers, can never act as a formula in Excel.
 
+Planned for milestone 5:
+
 - CSV for every report, in UTF-8 with semicolons and decimal commas so that German Excel opens it correctly.
 - A yearly ZIP archive with all reports, all receipts, the change log and a file list with checksums.
 - After filing, the year is locked.
 
-The reports show clear totals for people who fill in the forms themselves. The ZIP archive is the package for a tax adviser. Both are part of version 1.
+The reports show clear totals for people who fill in the forms themselves. The ZIP archive is the package for a tax adviser. Both are part of version 1.0.0.

@@ -2,7 +2,18 @@
 
 Self-hosted web app that records purchases and sales on Vinted, eBay and elsewhere for German tax purposes. One account, your own server, no connection to your Vinted account.
 
-**Status:** early development. Purchases, items, sales and files can be recorded. Tax reports are still missing, so do not use it for real bookkeeping yet. The plan is in [docs](docs/README.md).
+**Status:** version 0.9 covers the daily work of recording. Tax reports, the ledger, the year lock and the import of existing records are still missing, so it does not replace your bookkeeping yet. It is not tax advice. The plan is in [docs](docs/README.md#milestones).
+
+## What it does
+
+- Records purchases, items, sales and other expenses, with receipts as photo or PDF. Business and private items are kept apart.
+- Fills in a purchase from a Vinted or eBay link. eBay needs free keys from eBay and has not been tested with real ones yet.
+- Creates an *Eigenbeleg* as PDF when there is no receipt, for example at a flea market.
+- Shows what is left to do, and the figures of a year per month.
+- Exports everything about purchase and sale of each item as Excel, CSV or PDF.
+- Backs up database and files every night. Backups can be downloaded and restored in the app.
+- Protects the login with passkeys or an authenticator app, and shows all logins.
+- Runs on phone, tablet and computer, in German and English, and can be added to the home screen.
 
 ## Run it
 
@@ -19,21 +30,30 @@ You need Docker with Compose.
 
 4. Open <http://localhost:3000>, enter the setup code and create the account.
 
-The images support AMD64 and ARM64. `dev` is the current development version. `latest` and fixed versions follow with the first release.
+The images support AMD64 and ARM64. `IMAGE_TAG` in `.env` selects the version:
+
+| Tag | Version |
+| --- | --- |
+| `0.9.0` | Exactly this version |
+| `0.9` | The newest 0.9 version, with corrections only |
+| `latest` | The newest release |
+| `dev` | Current development, for testing |
 
 ### Update
+
+Choose "Back up now" in the settings first, because an older version cannot use a database that was already updated.
 
 ```sh
 docker compose pull && docker compose up -d
 ```
 
-- Uploaded files are stored in the volume `files`. If your `compose.yaml` is from version 0.1, download it again, because the app does not start without this volume.
+Download the current [compose.yaml](compose.yaml) as well if yours is from a development version. It contains the storage for files and backups, and limits that protect the server.
 
 ### Backup
 
 The app backs up the database and all files every night. Nothing is backed up until you set it up once:
 
-1. Set `BACKUP_PATH` in `.env` to an existing directory, ideally on another device such as a mounted network share. It must belong to user 1000: `sudo chown 1000:1000 /mnt/nas/vintedwatcher`. If your `compose.yaml` does not contain `/backup` yet, download it again.
+1. Set `BACKUP_PATH` in `.env` to an existing directory, ideally on another device such as a mounted network share. It must belong to user 1000: `sudo chown 1000:1000 /mnt/nas/vintedwatcher`.
 2. Run `docker compose up -d`, then open the settings and choose "Set up backup".
 
 - If a network share was not connected when the app started, run `docker compose restart app` after connecting it.
@@ -42,7 +62,7 @@ The app backs up the database and all files every night. Nothing is backed up un
 
 **Restore:** choose a saved state in the settings. The app saves the current state first.
 
-**Move to a new server:** start a new installation with the old `AUTH_SECRET` and set `BACKUP_PATH` to the backup directory, or to the directory with an unpacked download. Create an account, which will be replaced, and restore the newest state in the settings.
+**Move to a new server:** start a new installation with the old `AUTH_SECRET` and set `BACKUP_PATH` to the backup directory, or to the directory with an unpacked download, which must belong to user 1000 as well. Create an account, which will be replaced, and restore the newest state in the settings.
 
 **If the app does not start any more**, or without creating an account:
 

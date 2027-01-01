@@ -2,6 +2,8 @@
 
 ## Scope of version 1
 
+Version 0.9 does not contain the yearly tax reports (6), the imports (7) and the VAT calculation beyond the [figures of a year](05-tax-and-reports.md#figures-of-a-year) (8).
+
 1. Record purchases from Vinted, eBay and other sources such as flea markets, classifieds and local pickup.
 2. Record items offered and sold on Vinted. eBay and other platforms can be selected for sales as well.
 3. Keep private items apart from business items.
@@ -18,7 +20,7 @@ The app is standalone. It never logs in to a Vinted or eBay account and fetches 
 
 ### Buying
 
-1. Paste or share a link, or choose "Add manually".
+1. Paste a link, or enter the purchase by hand. Sharing a link into the app is planned for milestone 3.
 2. Check the imported fields and enter what a link cannot know: price actually paid, shipping, buyer protection fee, seller name and address.
 3. Add proof: a screenshot, PDF, or photo of a paper receipt. If there is none, the app creates a [self-issued receipt](05-tax-and-reports.md#goods-received).
 4. Mark the goods as received when they arrive.
@@ -58,7 +60,7 @@ stateDiagram-v2
 | `withdrawn`, `cancelled`, `returned` | Ended without a completed sale | Date, refund if any |
 | `lost` | Parcel lost or damaged beyond use | Date, compensation if any |
 
-- Moving to `completed` records the income in the ledger. Its date decides the tax year.
+- `completed` stores the day and the amount credited. From milestone 5 on, this creates the income in the ledger, and its date decides the tax year.
 - A partial refund is not a status. It is recorded on the sale as an amount and date, and the buyer keeps the item.
 - Statuses can be corrected backwards. Dates and amounts of later steps are then cleared. Every change is logged.
 - A sale that is recorded afterwards can start at any step. Dates of skipped steps may stay empty.
@@ -101,6 +103,8 @@ The app shows the state of each parcel and stores its documents. It offers no pa
 
 ### Importing existing records
 
+Planned for milestone 4.
+
 The import must handle workbooks with several linked sheets, for example orders, their items, platform invoices, income and payouts, with a large number of rows.
 
 1. The user uploads an XLSX or CSV file, selects the sheets and assigns their columns to fields. The assignment can be saved and reused.
@@ -116,16 +120,16 @@ Real files never belong in the repository. Tests use invented data.
 
 | Screen | Purpose |
 | --- | --- |
-| Dashboard | Parcels to send, missing receipts, year totals, turnover limit. Below them are the figures of a year, see below. Complete for now |
-| Add | Link field, manual entry, camera |
+| Dashboard | What is left to do, such as parcels to send and missing receipts, the stock, and the figures of a year, see below. Notices appear only if something is wrong with logins or backups |
+| Add | Forms for purchases, sales, items and expenses. Purchases also by link. Photos from the camera or as a file |
 | Items | Stock list with search and filters |
 | Purchases, Sales | Lists by status, detail page with files and history |
 | Table | One row per item with everything about its purchase and sale, see below. Can be exported |
 | Expenses | Other expenses with receipts, by year and category |
-| Import | Upload, review and confirm files |
-| Ledger | All money movements, including the other expenses |
-| Reports | Year selection, reports, downloads, year lock |
-| Settings | Backups with download and restore, business details, selling accounts, VAT status, turnover limits, login methods |
+| Settings | Backups with download and restore, installation as an app, selling accounts, login methods, sessions, login history, language |
+| Import | Planned: upload, review and confirm files |
+| Ledger | Planned: all money movements, including the other expenses |
+| Reports | Planned: year selection, reports, downloads, VAT status, turnover limits, year lock |
 
 The table has these columns, in this order:
 

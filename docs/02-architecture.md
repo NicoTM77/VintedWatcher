@@ -30,6 +30,8 @@ Versions are the current major releases on 2027-01-01. Exact versions are pinned
 | Frontend | React 19, Vite 8, Tailwind CSS 4 |
 | Routing and server data | TanStack Router and TanStack Query |
 | Image processing | sharp, for thumbnails |
+| PDF and Excel files | pdfkit, and fflate for packing |
+| Backups | `pg_dump` and `pg_restore` of PostgreSQL 18 |
 | Logging | pino, JSON to standard output |
 | Tests | Vitest for units and API, Playwright for browser flows |
 | Formatting and linting | Biome |
@@ -54,19 +56,20 @@ docs              This specification
 
 ## RAM budget
 
-These are targets, not measurements. They are measured in milestone 6 on both platforms. A first test with photos of up to 48 megapixels, twelve of them at once, stayed within the 256 MB limit.
+| Part | Target when idle | Measured after the start | Container limit |
+| --- | --- | --- | --- |
+| App | up to 150 MB | 52 MB | 256 MB |
+| PostgreSQL | up to 100 MB | 16 MB | 256 MB |
 
-| Part | Idle | Container limit |
-| --- | --- | --- |
-| App | up to 150 MB | 256 MB |
-| PostgreSQL | up to 100 MB | 256 MB |
+Measured on ARM64 with an empty database. Under load the app stayed within the limit as well: twelve photos of up to 48 megapixels at once, an export of 5,000 items, and a backup with 50,000 purchases. A measurement on AMD64 and over a longer time follows in milestone 6.
 
 Measures:
 
 - The Node heap is capped with `--max-old-space-size`.
 - Thumbnails are created one at a time, with the sharp cache turned off.
-- Uploads, downloads and ZIP exports are streamed.
-- Large imports run one file at a time. PDF text extraction runs in a separate short-lived process.
+- Uploads and downloads are streamed, including backups.
+- Exports of the table are created one at a time.
+- Planned: large imports run one file at a time, and PDF text extraction runs in a separate short-lived process.
 - Lists are paged in the database.
 - PostgreSQL starts with `shared_buffers=32MB` and `max_connections=20`. The app uses a pool of 5 connections.
 
@@ -84,7 +87,7 @@ An installation may be reachable from the internet, so the login page is treated
 - A code of the authenticator app works for one login only.
 - Password checks inside a session, such as for changing the password, have the same limits. A stolen session cannot be used to guess the password.
 - After 10 wrong authenticator codes in a row, codes are refused for 15 minutes. Only someone who knows the password can trigger this, and passkeys keep working.
-- Sensitive actions need a login that is at most 10 minutes old: unlocking a tax year, changing login methods, downloading or restoring a backup.
+- Sensitive actions need a login that is at most 10 minutes old: changing login methods, downloading or restoring a backup, and later unlocking a tax year.
 - If all login methods are lost, the command `reset-login` inside the container removes them and prints a new setup code. There is no reset by email.
 
 ### HTTP and HTTPS
@@ -93,7 +96,7 @@ An installation may be reachable from the internet, so the login page is treated
 | --- | --- | --- |
 | Password and authenticator code | Yes | Yes |
 | Passkeys | Yes | No, browsers block them |
-| Installation as an app, sharing on Android | Yes | No |
+| Installation as an app, and later sharing on Android | Yes | No |
 | Photo upload | Yes | Yes |
 
 - `PUBLIC_URL` sets the address and decides whether cookies are marked `Secure`.

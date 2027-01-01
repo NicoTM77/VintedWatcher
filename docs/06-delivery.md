@@ -8,7 +8,7 @@
 | `develop` | Ongoing development | `:dev` image after a successful pipeline |
 | `main` | Stable versions only, merged from `develop` | Version and `:latest` images |
 
-Both long-lived branches should be protected in GitHub: no force pushes, and checks must pass before merging.
+`main` is protected in GitHub: no force pushes, no deletion, and all checks must pass before merging.
 
 ## Versions
 
@@ -27,6 +27,8 @@ Image: `ghcr.io/nicotm77/vintedwatcher` (GHCR requires lowercase names).
 | Push to `develop` | `dev`, `dev-<short commit>` |
 | Push to `main` | `1.2.3`, `1.2`, `1`, `latest` |
 
+Version 0.9.0 gets `0.9.0`, `0.9`, `0` and `latest`.
+
 Each tag covers `linux/amd64` and `linux/arm64`.
 
 ## Pipeline
@@ -36,9 +38,7 @@ Each tag covers `linux/amd64` and `linux/arm64`.
 3. **Image test:** on both platforms the image starts with an empty database, runs its migrations, answers the health check and passes the browser tests.
 4. **Publish:** exactly the tested images are pushed as `build-amd64` and `build-arm64`, then combined under the final tags. Tags only move if all earlier steps passed on both platforms.
 
-Pull requests run steps 1 to 3 and publish nothing. Publishing uses the built-in `GITHUB_TOKEN` with package write permission in that job only. Third-party actions are pinned to a commit, and Dependabot proposes updates.
-
-After the first publish, the package visibility must be checked in GitHub and set to public if needed.
+Pull requests run steps 1 to 3 and publish nothing. Publishing uses the built-in `GITHUB_TOKEN` with package write permission in that job only. Third-party actions are pinned to a commit. Dependabot opens pull requests with updates against `develop`, weekly for packages and monthly for actions and the base image. CodeQL runs separately on every push and pull request, and must pass before merging into `main`.
 
 ## Docker image
 
@@ -67,4 +67,4 @@ Secrets live in an `.env` file that Git ignores. The repository contains only `.
 | Second factor | Optional with `REQUIRE_2FA=false` | Required |
 | Data | Invented data | Real data |
 
-Testing and production never share a database or a data directory. A database backup is taken before every update, because migrations cannot always be reversed.
+Testing and production never share a database or a data directory. Before every update a backup is started in the settings, because migrations cannot be reversed.

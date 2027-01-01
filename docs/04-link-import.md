@@ -54,8 +54,8 @@ The importer combines the page data, JSON-LD and the Open Graph tags (title, des
 
 Constraints:
 
-- Vinted's `robots.txt` allowed item pages for general clients on the test date. It bars several named AI crawlers, and its rules can change. The terms of use still need to be read before release.
-- Other developers [report blocking by bot protection](https://dev.to/datakaz/how-to-scrape-vinted-in-2026-without-getting-blocked-2a59), so a hosted server may be treated differently from a home connection. Milestone 0 tests both.
+- Vinted's `robots.txt` allowed item pages for general clients on the test date. It bars several named AI crawlers, and its rules can change. The terms of use have not been read yet. This must happen before version 1.0.0.
+- Other developers [report blocking by bot protection](https://dev.to/datakaz/how-to-scrape-vinted-in-2026-without-getting-blocked-2a59), so a hosted server may be treated differently from a home connection. Only the home connection has been tested so far.
 - VintedWatcher does not work around blocks. It uses no proxies, browser imitation or CAPTCHA solving. If Vinted refuses, the app keeps the link and item number and opens the manual form. There is no other fallback. On a server that Vinted blocks, items are entered by hand.
 
 ## eBay
