@@ -35,6 +35,26 @@ const changeEvents: Record<string, AuthEventType> = {
   '/change-password': 'password_changed',
 }
 
+/** Endpoints that ask for the password again. Without a limit, a stolen session could be used to guess it. */
+const passwordPaths = new Set([
+  '/two-factor/enable',
+  '/two-factor/disable',
+  '/two-factor/generate-backup-codes',
+  '/change-password',
+])
+
+/** What Better Auth answered. */
+interface Answer {
+  ok: boolean
+  status: number
+  text: string
+  type?: string | null
+  cookies?: string[]
+}
+
+/** Longer than a code of the authenticator app is accepted. */
+const CODE_REMEMBERED = 2 * 60_000
+
 const DEVICE_COOKIE = 'vw_device'
 const deviceOf = (req: FastifyRequest) =>
   new RegExp(`(?:^|; )${DEVICE_COOKIE}=([\\w-]{32})(?:;|$)`).exec(req.headers.cookie ?? '')?.[1]
@@ -85,6 +105,14 @@ export function registerAuth(app: FastifyInstance, { config, db, auth, limiter }
     return current
   }
 
+  /** For actions that a forgotten session must not be able to do. */
+  const requireFresh = async (req: FastifyRequest, reply: FastifyReply) => {
+    const current = await requireFull(req, reply)
+    if (!current || current.fresh) return current
+    await reply.code(403).send({ code: 'LOGIN_AGAIN' })
+    return null
+  }
+
   const record = (
     req: FastifyRequest,
     type: AuthEventType,
@@ -105,25 +133,57 @@ export function registerAuth(app: FastifyInstance, { config, db, auth, limiter }
     return key !== undefined
   }
 
-  /** Runs a check of a secret with the limits against guessing. */
-  const guarded = async <T>(req: FastifyRequest, reply: FastifyReply, work: () => Promise<T>) => {
-    const retryAfter = limiter.retryAfter(req.ip)
-    if (retryAfter > 0) {
+  /**
+   * Runs a check of a secret with the limits against guessing. Failures are counted before the next
+   * attempt may start, so that many at the same time are limited like many in a row.
+   */
+  const guarded = async <T>(
+    req: FastifyRequest,
+    reply: FastifyReply,
+    work: () => Promise<T>,
+    failed: (result: T) => boolean,
+  ) => {
+    const result = await limiter.attempt(req.ip, async () => {
+      if (limiter.retryAfter(req.ip) > 0) return 'blocked' as const
+      const delay = limiter.delayMs()
+      if (delay > 0) await sleep(delay)
+      return limiter.withSlot(async () => {
+        if (limiter.retryAfter(req.ip) > 0) return 'blocked' as const
+        const value = await work()
+        if (failed(value)) limiter.failure(req.ip)
+        return { value }
+      })
+    })
+    if (result === 'blocked') {
+      const retryAfter = limiter.retryAfter(req.ip)
       await reply.code(429).header('retry-after', retryAfter).send({ code: 'TOO_MANY_ATTEMPTS', retryAfter })
       return null
     }
-    const delay = limiter.delayMs()
-    if (delay > 0) await sleep(delay)
-    const result = await limiter.withSlot(work)
-    if (result === null) await reply.code(503).send({ code: 'BUSY' })
-    return result
+    if (result === null) {
+      await reply.code(503).send({ code: 'BUSY' })
+      return null
+    }
+    return result.value
+  }
+
+  /** Codes of the authenticator app that were used for a login, with the time until they are remembered. */
+  const usedCodes = new Map<string, number>()
+  /** A code stays valid for a while. Someone who saw it must not be able to use it a second time. */
+  const onlyOnce = async (code: string, work: () => Promise<Answer>): Promise<Answer> => {
+    const now = Date.now()
+    for (const [used, until] of usedCodes) if (until < now) usedCodes.delete(used)
+    if (usedCodes.has(code)) return { ok: false, status: 401, text: '{"code":"INVALID_CODE"}' }
+    usedCodes.set(code, now + CODE_REMEMBERED)
+    const answer = await work()
+    if (!answer.ok) usedCodes.delete(code)
+    return answer
   }
 
   app.post('/api/v1/setup', async (req, reply) => {
     const input = setupSchema.safeParse(req.body)
     if (!input.success) return reply.code(400).send({ code: 'INVALID_INPUT' })
     const { code, email, password } = input.data
-    const created = await guarded(req, reply, async () => {
+    const create = async () => {
       if (!(await consumeSetupCode(db, code))) return 'wrong_code' as const
       const ctx = await auth.$context
       const user = await ctx.internalAdapter.createUser(
@@ -137,10 +197,10 @@ export function registerAuth(app: FastifyInstance, { config, db, auth, limiter }
         password: await ctx.password.hash(password),
       })
       return 'created' as const
-    })
+    }
+    const created = await guarded(req, reply, create, (result) => result === 'wrong_code')
     if (created === null) return reply
     if (created === 'wrong_code') {
-      limiter.failure(req.ip)
       return reply.code(403).send({ code: 'INVALID_SETUP_CODE' })
     }
     limiter.success(req.ip)
@@ -170,28 +230,43 @@ export function registerAuth(app: FastifyInstance, { config, db, auth, limiter }
 
       const headers = authHeaders(req)
       if (before) headers.set(AUTH_METHOD_HEADER, before.method)
-      const call = () =>
-        auth.handler(
+      const call = async (): Promise<Answer> => {
+        const response = await auth.handler(
           new Request(`${config.origin}/api/auth${path}`, {
             method: route.method,
             headers,
             ...(route.method === 'POST' ? { body: JSON.stringify(body) } : {}),
           }),
         )
+        return {
+          ok: response.ok,
+          status: response.status,
+          text: await response.text(),
+          type: response.headers.get('content-type'),
+          cookies: response.headers.getSetCookie(),
+        }
+      }
       const loginMethod = loginPaths[path]
-      const response = loginMethod ? await guarded(req, reply, call) : await call()
-      if (response === null) return reply
+      // With an existing session this endpoint confirms a new authenticator app instead of a login.
+      const enrolling = path === '/two-factor/verify-totp' && before !== null
+      const wrongPassword = (a: Answer) => !a.ok && a.text.includes('"INVALID_PASSWORD"')
+      const checksPassword = passwordPaths.has(path)
+      const run =
+        path === '/two-factor/verify-totp' && !enrolling
+          ? () => onlyOnce(String(body.code).replace(/\D/g, ''), call)
+          : call
+      const answer =
+        loginMethod || checksPassword
+          ? await guarded(req, reply, run, checksPassword ? wrongPassword : (a) => !a.ok && a.status < 500)
+          : await run()
+      if (answer === null) return reply
 
-      const text = await response.text()
-      const ok = response.ok
-      const cookies = response.headers.getSetCookie()
+      const { ok, status, text, type, cookies = [] } = answer
+      if (checksPassword && wrongPassword(answer)) await record(req, 'login_failure', 'password')
       if (loginMethod) {
-        // With an existing session this endpoint confirms a new authenticator app instead of a login.
-        const enrolling = path === '/two-factor/verify-totp' && before !== null
         // Signing in replaces the session this browser had before.
         if (ok && before && !enrolling) await db.delete(sessionTable).where(eq(sessionTable.id, before.id))
-        if (!ok && response.status < 500) {
-          limiter.failure(req.ip)
+        if (!ok && status < 500) {
           if (!enrolling) await record(req, 'login_failure', loginMethod)
         } else if (ok && enrolling) {
           limiter.success(req.ip)
@@ -217,9 +292,9 @@ export function registerAuth(app: FastifyInstance, { config, db, auth, limiter }
         }
       }
 
-      reply.code(response.status)
+      reply.code(status)
       if (cookies.length > 0) reply.header('set-cookie', cookies)
-      return reply.type(response.headers.get('content-type') ?? 'application/json').send(text)
+      return reply.type(type ?? 'application/json').send(text)
     },
   })
 
@@ -286,5 +361,5 @@ export function registerAuth(app: FastifyInstance, { config, db, auth, limiter }
     return { ok: true }
   })
 
-  return { requireFull }
+  return { requireFull, requireFresh }
 }

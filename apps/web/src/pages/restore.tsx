@@ -5,8 +5,9 @@ import { useState } from 'react'
 import { api, queries } from '../api.ts'
 import { useI18n } from '../i18n.tsx'
 import { muted } from '../records/common.tsx'
-import { Button, Card, Dialog, ErrorText } from '../ui.tsx'
+import { Button, Card, Dialog } from '../ui.tsx'
 import { ProgressBar } from './backup.tsx'
+import { ChangeError } from './second-factor.tsx'
 
 /** Asks before everything is replaced. */
 export function RestoreDialog({
@@ -39,7 +40,7 @@ export function RestoreDialog({
           />
           {t.backup.understood}
         </label>
-        <ErrorText error={start.error} />
+        <ChangeError error={start.error} />
         <div className="flex justify-end gap-2">
           <Button look="secondary" onClick={onClose}>
             {t.cancel}

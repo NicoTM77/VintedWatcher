@@ -38,7 +38,7 @@ async function serve() {
   const cleanup = () =>
     deleteOldEvents(db, config.loginHistoryDays).catch((err) => app.log.error({ err }, 'cleanup failed'))
   await cleanup()
-  const timer = setInterval(cleanup, 24 * 60 * 60 * 1000)
+  const timer = setInterval(cleanup, 60 * 60 * 1000)
 
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, async () => {

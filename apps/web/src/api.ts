@@ -241,6 +241,8 @@ export const api = {
     post(`/api/v1/expenses/${id}/cancel`, { reason, version }),
 
   setUpBackup: () => post('/api/v1/backup/setup', {}),
+  /** Tells why, if a download is not allowed. */
+  checkDownload: (copy: string) => get(withQuery('/api/v1/backup/download/check', { copy })),
   backupUrl: (copy: string) => withQuery('/api/v1/backup/download', { copy }),
   restoreBackup: (copy: string) => post<{ restore: RestoreStatus }>('/api/v1/restore', { copy }),
   runBackup: () => post('/api/v1/backup/run', {}),

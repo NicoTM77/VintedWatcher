@@ -49,7 +49,7 @@ test('download a saved state, then go back to it and watch the progress', async 
   await page.goto(`${server.url}/settings`)
   await page.getByText('Gespeicherte Stände').click()
   const downloading = page.waitForEvent('download')
-  await page.getByRole('link', { name: 'Herunterladen' }).first().click()
+  await page.getByRole('button', { name: 'Herunterladen' }).first().click()
   const file = await downloading
   expect(file.suggestedFilename()).toMatch(/^vintedwatcher-.*\.tar$/)
   expect((await stat(await file.path())).size).toBeGreaterThan(10_000)

@@ -50,6 +50,8 @@ export const authEventTypes = [
   'passkey_removed',
   'password_changed',
   'session_ended',
+  'backup_downloaded',
+  'backup_restored',
 ] as const
 export type AuthEventType = (typeof authEventTypes)[number]
 

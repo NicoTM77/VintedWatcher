@@ -8,6 +8,7 @@ import { useI18n } from '../i18n.tsx'
 import { Facts, muted } from '../records/common.tsx'
 import { Button, Card, Dialog, ErrorText, LoadError, Loading } from '../ui.tsx'
 import { RestoreDialog } from './restore.tsx'
+import { ChangeError } from './second-factor.tsx'
 
 /** Shown on the overview only while something is wrong with the backups. */
 export function BackupNotice() {
@@ -49,6 +50,12 @@ export function ProgressBar({ done, total }: { done: number; total: number }) {
 function Copies({ copies, foreign }: { copies: string[]; foreign: boolean }) {
   const { t, dateTime } = useI18n()
   const [chosen, setChosen] = useState<string | null>(null)
+  const download = useMutation({
+    mutationFn: async (copy: string) => {
+      await api.checkDownload(copy)
+      window.location.assign(api.backupUrl(copy))
+    },
+  })
   const look = 'inline-flex min-h-11 items-center font-medium underline'
   return (
     <details open={foreign}>
@@ -61,9 +68,14 @@ function Copies({ copies, foreign }: { copies: string[]; foreign: boolean }) {
           <li key={copy} className="flex flex-wrap items-center justify-between gap-x-4 py-1">
             <span>{dateTime(copy)}</span>
             <span className="flex gap-4">
-              <a href={api.backupUrl(copy)} download className={look}>
+              <button
+                type="button"
+                className={look}
+                disabled={download.isPending}
+                onClick={() => download.mutate(copy)}
+              >
                 {t.backup.download}
-              </a>
+              </button>
               <button type="button" className={look} onClick={() => setChosen(copy)}>
                 {t.backup.restore}
               </button>
@@ -71,6 +83,7 @@ function Copies({ copies, foreign }: { copies: string[]; foreign: boolean }) {
           </li>
         ))}
       </ul>
+      <ChangeError error={download.error} />
       {chosen && <RestoreDialog copy={chosen} foreign={foreign} onClose={() => setChosen(null)} />}
     </details>
   )

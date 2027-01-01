@@ -109,6 +109,8 @@ const en = {
     passkey_removed: 'Passkey removed',
     password_changed: 'Password changed',
     session_ended: 'Session ended',
+    backup_downloaded: 'Backup downloaded',
+    backup_restored: 'Backup restored',
   },
   errors: {
     ...enRecords.recordErrors,
@@ -243,6 +245,8 @@ const de: Texts = {
     passkey_removed: 'Passkey entfernt',
     password_changed: 'Passwort geändert',
     session_ended: 'Sitzung beendet',
+    backup_downloaded: 'Datensicherung heruntergeladen',
+    backup_restored: 'Datensicherung wiederhergestellt',
   },
   errors: {
     ...deRecords.recordErrors,

@@ -6,12 +6,21 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { BackupError, BackupRun, BackupStatus, RestoreStatus } from '@vw/shared'
 import { desc, eq, isNull, sql } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
+import { type EventInput, recordEvent } from '../auth/events.ts'
 import type { Config } from '../config.ts'
 import { type Db, runMigrations } from '../db/index.ts'
 import { attachment, backupRun, backupStore } from '../db/schema.ts'
 import { Problem } from '../problem.ts'
 import { archive } from './download.ts'
-import { checkCopy, hasRecords, RestoreProblem, restoreDatabase, restoreFiles, tidyUp } from './restore.ts'
+import {
+  checkCopy,
+  hasRecords,
+  keepLoginHistory,
+  RestoreProblem,
+  restoreDatabase,
+  restoreFiles,
+  tidyUp,
+} from './restore.ts'
 import {
   checkStore,
   checksum,
@@ -31,6 +40,7 @@ import { finished, type StartTool, startTool, ToolError } from './tools.ts'
 
 const HOUR = 60 * 60 * 1000
 const LATE = 48 * HOUR
+const RESULT_SHOWN = 10 * 60 * 1000
 
 class BackupProblem extends Error {
   readonly code: BackupError
@@ -70,6 +80,7 @@ export function createBackup({ config, db, version, log, start = startTool }: De
   const dir = config.backupDir
   let running: BackupStatus['running'] = null
   let restoring: RestoreStatus | null = null
+  let finishedAt = 0
   const requests = new Set<object>()
   let current: Promise<void> = Promise.resolve()
   const stopping = new AbortController()
@@ -278,7 +289,13 @@ export function createBackup({ config, db, version, log, start = startTool }: De
   }
 
   /** Saves the current state and then replaces everything with an earlier one. */
-  async function bringBack(state: RestoreStatus, dir: string, name: string, safety: boolean) {
+  async function bringBack(
+    state: RestoreStatus,
+    dir: string,
+    name: string,
+    safety: boolean,
+    by: Omit<EventInput, 'type'>,
+  ) {
     let replaced = false
     try {
       // Whatever is still being saved gets the chance to finish.
@@ -299,10 +316,12 @@ export function createBackup({ config, db, version, log, start = startTool }: De
       state.step = 'database'
       // Backups that were made meanwhile still exist, so the list of them stays complete.
       const runs = await db.select().from(backupRun)
-      await restoreDatabase(dumpPath(dir, name), config.databaseUrl, start, signal)
+      await restoreDatabase(dumpPath(dir, name), config.databaseUrl, start, signal, true)
       replaced = true
       await runMigrations(db.$client, config.migrationsDir)
       await tidyUp(db)
+      await keepLoginHistory(db)
+      await recordEvent(db, { type: 'backup_restored', ...by })
       for (const run of runs) await db.insert(backupRun).values(run).onConflictDoNothing()
       state.step = 'files'
       const { lost } = await restoreFiles(
@@ -322,16 +341,17 @@ export function createBackup({ config, db, version, log, start = startTool }: De
       log.error({ err: error, code: state.error }, 'restore failed')
     } finally {
       state.active = false
+      finishedAt = Date.now()
     }
   }
 
-  async function restore(copy: string) {
+  async function restore(copy: string, by: Omit<EventInput, 'type'>) {
     const { dir, name, found } = await findCopy(copy)
     // Without an own backup there is no way back, so there must be nothing to lose.
     if (found === 'foreign' && (await hasRecords(db))) throw new Problem(409, 'BACKUP_NOT_EMPTY')
     if (running || restoring?.active || signal.aborted) throw new Problem(409, 'BACKUP_RUNNING')
     restoring = { copy, active: true, step: 'safety', done: 0, total: 0, error: null, filesLost: 0 }
-    current = bringBack(restoring, dir, name, found === 'ready')
+    current = bringBack(restoring, dir, name, found === 'ready', by)
   }
 
   /** Called every few minutes. */
@@ -348,10 +368,14 @@ export function createBackup({ config, db, version, log, start = startTool }: De
     status,
     download,
     restore,
-    restoring: (): RestoreStatus | null =>
-      restoring && restoring.step === 'safety' && running
+    find: findCopy,
+    restoring: (): RestoreStatus | null => {
+      // Everyone can read it, so the result disappears once it has been seen.
+      if (!restoring || (!restoring.active && Date.now() - finishedAt > RESULT_SHOWN)) return null
+      return restoring.step === 'safety' && running
         ? { ...restoring, done: running.done, total: running.total }
-        : restoring,
+        : restoring
+    },
     /** Requests that are being answered. A restore waits for them. */
     requests,
     setUp,

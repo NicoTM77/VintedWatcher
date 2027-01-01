@@ -42,12 +42,29 @@ export async function hasRecords(db: Db, tables = ['purchase', 'item', 'sale', '
   return false
 }
 
+// Put aside in the same transaction that replaces the database.
+const KEEP = `drop schema if exists vw_keep cascade; create schema vw_keep;
+  create table vw_keep.auth_event as table public.auth_event;`
+
+/** Otherwise a restore would be a way to erase the traces of a login. Needs the newest database structure. */
+export async function keepLoginHistory(db: Db) {
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`insert into auth_event
+        (id, at, type, method, ip, user_agent, device_hash, new_device, acknowledged_at)
+      select id, at, type, method, ip, user_agent, device_hash, new_device, acknowledged_at
+        from vw_keep.auth_event
+      on conflict (id) do update set acknowledged_at = excluded.acknowledged_at`)
+    await tx.execute(sql`drop schema vw_keep cascade`)
+  })
+}
+
 /** Replaces the whole database in one transaction. If anything fails, it stays as it was. */
 export async function restoreDatabase(
   file: string,
   databaseUrl: string,
   start: StartTool,
   signal?: AbortSignal,
+  keepHistory = false,
 ) {
   const reader = start('pg_restore', ['--no-owner', '--no-privileges', '--file=-'])
   const writer = start(
@@ -74,6 +91,7 @@ export async function restoreDatabase(
     // A tool that ends early reports why itself.
     for (const stream of [reader.stdin, writer.stdin]) stream.on('error', () => {})
     writer.stdin.write(`set lock_timeout = '30s'; set client_min_messages = warning;
+      ${keepHistory ? KEEP : ''}
       drop schema public cascade; drop schema if exists drizzle cascade; create schema public;\n`)
     createReadStream(file).pipe(reader.stdin)
     reader.stdout.pipe(writer.stdin, { end: false })

@@ -7,6 +7,8 @@ const FREE_FAILURES = 5
 const MAX_DELAY_MS = 3_000
 const MAX_PARALLEL = 2
 const MAX_WAITING = 20
+/** More than a person ever needs, and too few for one address to fill the queue. */
+const MAX_OPEN_PER_ADDRESS = 4
 
 /** One IPv6 user controls a whole /64 network, so that network counts as one address. */
 export function addressKey(ip: string) {
@@ -29,6 +31,7 @@ export function addressKey(ip: string) {
  */
 export class LoginLimiter {
   private failures = new Map<string, { count: number; until: number }>()
+  private open = new Map<string, number>()
   private accountFailures = 0
   private running = 0
   private waiting: (() => void)[] = []
@@ -67,6 +70,21 @@ export class LoginLimiter {
   success(ip: string) {
     this.failures.delete(addressKey(ip))
     this.accountFailures = 0
+  }
+
+  /** Runs one attempt. Returns null if this address already has too many unfinished ones. */
+  async attempt<T>(ip: string, work: () => Promise<T>): Promise<T | null> {
+    const key = addressKey(ip)
+    const open = this.open.get(key) ?? 0
+    if (open >= MAX_OPEN_PER_ADDRESS) return null
+    this.open.set(key, open + 1)
+    try {
+      return await work()
+    } finally {
+      const left = (this.open.get(key) ?? 1) - 1
+      if (left > 0) this.open.set(key, left)
+      else this.open.delete(key)
+    }
   }
 
   /** Hashing a password needs about 32 MB, so only a few run at once. Returns null when overloaded. */

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { AuthEvent, AuthEventType, AuthMethod, LoginNotices } from '@vw/shared'
-import { and, count, desc, eq, isNull, lt } from 'drizzle-orm'
+import { and, count, desc, eq, isNull, lt, sql } from 'drizzle-orm'
 import type { Db } from '../db/index.ts'
 import { authEvent } from '../db/schema.ts'
 
@@ -84,6 +84,11 @@ export async function acknowledgeNotices(db: Db) {
   await db.update(authEvent).set({ acknowledgedAt: new Date() }).where(isNull(authEvent.acknowledgedAt))
 }
 
-export async function deleteOldEvents(db: Db, days: number) {
+/** Only failed logins can be caused by strangers. Without a limit they could fill the disk. */
+const MAX_FAILURES_KEPT = 20_000
+
+export async function deleteOldEvents(db: Db, days: number, maxFailures = MAX_FAILURES_KEPT) {
+  await db.execute(sql`delete from auth_event where type = 'login_failure' and at <= (
+    select at from auth_event where type = 'login_failure' order by at desc offset ${maxFailures} limit 1)`)
   await db.delete(authEvent).where(lt(authEvent.at, new Date(Date.now() - days * 86_400_000)))
 }

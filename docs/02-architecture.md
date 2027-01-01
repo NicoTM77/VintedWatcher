@@ -80,9 +80,11 @@ An installation may be reachable from the internet, so the login page is treated
 - The login is built on the maintained library Better Auth instead of custom code. Milestone 1 confirmed that it works with this stack. The app uses about 50 MB when idle and peaked at 120 MB during 30 simultaneous logins.
 - Second factor: passkeys, or a password plus a code from an authenticator app (TOTP). Single-use recovery codes are issued during setup.
 - `REQUIRE_2FA` is on by default. It can be turned off for testing. The app then shows a permanent warning.
-- Repeated failures slow down further attempts, per address and for the account. The account is never locked completely, so an attacker cannot lock out the owner.
+- Repeated failures slow down further attempts, per address and for the account. An address is refused after 10 failures in 15 minutes, no matter whether they come one after the other or at the same time, and may have 4 unfinished attempts at most. The account is never locked completely, so an attacker cannot lock out the owner.
+- A code of the authenticator app works for one login only.
+- Password checks inside a session, such as for changing the password, have the same limits. A stolen session cannot be used to guess the password.
 - After 10 wrong authenticator codes in a row, codes are refused for 15 minutes. Only someone who knows the password can trigger this, and passkeys keep working.
-- Sensitive actions need a login that is at most 10 minutes old: unlocking a tax year, changing login methods, downloading a full export.
+- Sensitive actions need a login that is at most 10 minutes old: unlocking a tax year, changing login methods, downloading or restoring a backup.
 - If all login methods are lost, the command `reset-login` inside the container removes them and prints a new setup code. There is no reset by email.
 
 ### HTTP and HTTPS
@@ -109,16 +111,19 @@ An installation may be reachable from the internet, so the login page is treated
 - The `auth_event` table records successful and failed logins, logouts, changes to login methods and ended sessions, with time, method, IP address and browser.
 - Settings show this history and all active sessions, which can be ended individually.
 - The dashboard shows a notice after a login from a new device and after a series of failed attempts. No email is sent.
+- Downloading and restoring a backup are recorded too. A restore keeps the login history, so it cannot be used to erase traces.
+- At most 20,000 failed logins are kept, so that strangers cannot fill the disk.
 - Entries are deleted after 365 days by default (`LOGIN_HISTORY_DAYS`). This history is separate from the change log for tax records, which is kept.
 - Failed logins are also written to the container log in a fixed format, so that tools such as fail2ban can use them.
-- The real IP address is taken from the reverse proxy only if the proxy is listed in `TRUSTED_PROXIES`.
+- The real IP address is taken from the reverse proxy only if the proxy is listed in `TRUSTED_PROXIES`. If requests come through a proxy and the setting is empty, the app writes a warning to the log.
 
 ### General
 
-- Session cookies are `HttpOnly` and `SameSite=Lax`, and requests that change data have their origin checked. Strict security headers are sent, including a content security policy.
+- Session cookies are `HttpOnly` and `SameSite=Lax`, and requests that change data have their origin checked, whatever address they use. Strict security headers are sent, including a content security policy.
 - Link import only contacts an allowlist of hosts. See [04-link-import.md](04-link-import.md#limits-on-outgoing-requests).
 - Shipping labels and receipts contain names and addresses. They are never logged or sent to other services.
-- The container runs as a non-root user with a read-only root file system. Only `/data`, `/backup` and a temporary directory are writable.
+- The container runs as a non-root user with a read-only root file system. Only `/data`, `/backup` and a temporary directory are writable. Both containers run without additional privileges, with a limited number of processes and limited logs.
+- Whoever can write to the backup storage can change a backup, and restoring it would run what it contains in the database. The storage needs the same protection as the server.
 - CodeQL checks the program and the pipeline for security problems on every push and once a week. Results appear in the Security tab of the repository.
 - The project uses AGPL-3.0, so the interface links to its source code.
 

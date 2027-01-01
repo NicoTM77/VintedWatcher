@@ -9,7 +9,7 @@ import { LoginLimiter } from './auth/limiter.ts'
 import { registerAuth } from './auth/routes.ts'
 import { accountExists } from './auth/setup-code.ts'
 import { createBackup } from './backup/index.ts'
-import { lockWhileRestoring, registerBackup } from './backup/routes.ts'
+import { isApi, lockWhileRestoring, registerBackup } from './backup/routes.ts'
 import type { StartTool } from './backup/tools.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db/index.ts'
@@ -29,6 +29,8 @@ export async function buildApp(config: Config, db: Db, outgoing: Http = http, to
     // Without listed proxies, forwarding headers are ignored, because anyone could send them.
     trustProxy: config.trustedProxies.length > 0 ? config.trustedProxies : false,
     bodyLimit: 64 * 1024,
+    // Long enough for a receipt over a slow mobile connection. Without it, nobody would ever be cut off.
+    requestTimeout: 10 * 60_000,
   })
 
   await app.register(helmet, {
@@ -49,9 +51,18 @@ export async function buildApp(config: Config, db: Db, outgoing: Http = http, to
     originAgentCluster: config.passkeysAvailable,
   })
 
+  let warned = false
   app.addHook('onRequest', async (req, reply) => {
-    if (!req.url.startsWith('/api/')) return
-    reply.header('cache-control', 'no-store')
+    if (!warned && config.trustedProxies.length === 0 && req.headers['x-forwarded-for']) {
+      warned = true
+      req.log.warn(
+        { from: req.socket.remoteAddress },
+        'A request came through a proxy, but TRUSTED_PROXIES is empty. All visitors count as one address, ' +
+          'so strangers can block your password login. If "from" is your own proxy, set TRUSTED_PROXIES to it.',
+      )
+    }
+    if (isApi(req)) reply.header('cache-control', 'no-store')
+    // Checked for every address, not only for those that look like the API.
     const changesData = req.method !== 'GET' && req.method !== 'HEAD'
     if (changesData && req.headers.origin !== config.origin) {
       return reply.code(403).send({ code: 'WRONG_ORIGIN' })
@@ -94,7 +105,7 @@ export async function buildApp(config: Config, db: Db, outgoing: Http = http, to
     }
   })
 
-  const { requireFull } = registerAuth(app, {
+  const { requireFull, requireFresh } = registerAuth(app, {
     config,
     db,
     auth: createAuth(config, db),
@@ -107,7 +118,7 @@ export async function buildApp(config: Config, db: Db, outgoing: Http = http, to
     requireFull,
   })
 
-  await registerBackup(app, { backup, requireFull })
+  await registerBackup(app, { db, backup, requireFull, requireFresh })
 
   const webDir = config.webDir
   if (webDir && existsSync(webDir)) {

@@ -308,6 +308,20 @@ describe('backup and restore', () => {
     }
   })
 
+  it('needs a recent login to download or restore', async () => {
+    const [copy] = (await status()).copies
+    await t.pool.query(`update session set created_at = now() - interval '11 minutes'`)
+    for (const path of ['download', 'download/check'])
+      expect(await c.get(`/api/v1/backup/${path}?copy=${copy}`)).toMatchObject({
+        status: 403,
+        body: { code: 'LOGIN_AGAIN' },
+      })
+    expect((await c.post('/api/v1/restore', { copy })).body.code).toBe('LOGIN_AGAIN')
+    expect((await c.get('/api/v1/backup')).status).toBe(200)
+    await c.login()
+    expect((await c.get(`/api/v1/backup/download/check?copy=${copy}`)).status).toBe(200)
+  })
+
   it('goes back to an earlier state in the app, and forward again', async () => {
     await c.post('/api/v1/backup/run')
     const [copy] = (await finishedRun()).copies
@@ -329,8 +343,15 @@ describe('backup and restore', () => {
     expect(started.body.restore).toMatchObject({ active: true, copy })
     // Meanwhile nobody can enter something that would be lost.
     expect(await c.get(late)).toMatchObject({ status: 503, body: { code: 'RESTORING' } })
+    expect((await c.get(late.replace('/api/', '/%61pi/'))).status).toBe(503)
     expect((await t.app.inject('/healthz')).statusCode).toBe(200)
     expect(await restored()).toMatchObject({ error: null, step: 'files', filesLost: 0 })
+
+    // What happened around the login stays known, also what is newer than the backup.
+    const types = (await t.pool.query('select type from auth_event order by at')).rows.map((r) => r.type)
+    expect(types).toContain('backup_downloaded')
+    expect(types.at(-1)).toBe('backup_restored')
+    expect((await t.pool.query(`select to_regnamespace('vw_keep') as n`)).rows[0].n).toBeNull()
 
     // All logins have ended, and the password is the one of that time.
     expect((await c.get(late)).status).toBe(401)
@@ -363,8 +384,8 @@ describe('backup and restore', () => {
     const start: StartTool = (tool, args, url) =>
       tool === 'pg_dump' ? spawn('sh', ['-c', 'exit 1']) : inContainer(tool, args, url)
     const backup = createBackup({ config: t.config, db: t.db, version: 'test', log, start })
-    await backup.restore(copy)
-    await expect(backup.restore(copy)).rejects.toThrow('BACKUP_RUNNING')
+    await backup.restore(copy, { ip: '', userAgent: undefined })
+    await expect(backup.restore(copy, { ip: '', userAgent: undefined })).rejects.toThrow('BACKUP_RUNNING')
     await backup.idle()
     expect(backup.restoring()).toMatchObject({ error: 'SAFETY_FAILED', active: false })
     expect((await c.get(`/api/v1/purchases/${purchase}`)).status).toBe(200)
