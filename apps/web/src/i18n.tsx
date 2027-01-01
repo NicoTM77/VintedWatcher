@@ -275,6 +275,7 @@ interface I18n {
   setLanguage: (language: Language) => void
   dateTime: (iso: string) => string
   /** A plain day such as 2027-01-31. */
+  month: (index: number) => string
   day: (date: string) => string
   money: (cents: number) => string
   /** An amount the way it is typed into a field. */
@@ -299,6 +300,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     language,
     setLanguage,
     dateTime: (iso: string) => format.format(new Date(iso)),
+    month: (index: number) =>
+      new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2000, index)),
     day: (date: string) => dayFormat.format(new Date(date)),
     money: (cents: number) => moneyFormat.format(cents / 100),
     moneyInput: (cents: number | null) =>

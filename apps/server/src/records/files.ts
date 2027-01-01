@@ -164,7 +164,7 @@ export async function openFileStore(root: string) {
 
   return {
     async save(
-      db: Db,
+      db: Db | Tx,
       source: Readable,
       target: { owner: AttachmentOwner; ownerId: string; kind: AttachmentKind; name: string },
     ): Promise<UploadResult> {

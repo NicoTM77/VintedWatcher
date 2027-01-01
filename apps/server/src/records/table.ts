@@ -86,8 +86,9 @@ export async function listTable(
             externalId: p.externalId,
             paymentMethod: p.paymentMethod,
             goodsCents: share(p.goodsCents),
-            shippingCents: share(p.shippingCents),
+            shippingCents: share(p.shippingCents + p.sellerShippingCents),
             feeCents: share(p.feeCents),
+            otherCents: share(p.otherCents),
             refundCents: share(p.refundCents),
             // Nothing is required for the private items of a mixed bundle.
             missing: row.scope === 'business' ? p.missing : [],

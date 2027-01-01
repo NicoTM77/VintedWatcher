@@ -14,6 +14,7 @@ import {
   type SaleDetail,
   type SaleRow,
   type SaleStatus,
+  type SaleVatType,
   type Scope,
   saleSteps,
   splitEqually,
@@ -106,7 +107,7 @@ export function SalesPage() {
           className="inline-flex min-h-10 items-center gap-2 rounded-full bg-amber-200 px-3 text-sm font-medium text-amber-950"
           onClick={() => filter({ missing: undefined })}
         >
-          {t.missing.purchase}
+          {t.missing[filters.missing]}
           <X size={16} aria-label={t.remove} />
         </button>
       )}
@@ -233,6 +234,17 @@ function SaleLine({
   )
 }
 
+function VatField({
+  form,
+}: {
+  form: { bind: (key: 'vatType') => ReturnType<ReturnType<typeof useForm>['bind']> }
+}) {
+  const { t } = useI18n()
+  return (
+    <SelectField label={t.vatType} options={{ '': t.vatOpen, ...t.saleVatTypes }} {...form.bind('vatType')} />
+  )
+}
+
 /** Asks for what a status needs. Without a target the status can be chosen freely. */
 function StatusDialog({
   sale,
@@ -249,6 +261,7 @@ function StatusDialog({
     date: today(),
     asking: moneyInput(sale.askingCents),
     price: moneyInput(sale.priceCents ?? sale.askingCents),
+    vatType: (sale.vatType ?? sale.defaultVatType ?? '') as string,
     credited: '',
     refund: moneyInput(sale.refundCents ?? null),
     compensation: moneyInput(sale.priceCents),
@@ -273,6 +286,9 @@ function StatusDialog({
         version: sale.version,
         ...(status === 'offered' ? { askingCents: parseCents(v.asking) } : {}),
         ...(needsPrice ? { priceCents: parseCents(v.price) ?? undefined } : {}),
+        ...(needsPrice && sale.scope === 'business'
+          ? { vatType: (v.vatType || null) as SaleVatType | null }
+          : {}),
         ...(status === 'completed' ? { creditedCents: parseCents(v.credited) ?? expected } : {}),
         ...(refund ? { refundCents: parseCents(v.refund) } : {}),
         ...(status === 'lost' ? { compensationCents: parseCents(v.compensation) } : {}),
@@ -295,6 +311,7 @@ function StatusDialog({
         {status !== 'draft' && <Field label={t.date} type="date" max={today()} {...form.bind('date')} />}
         {status === 'offered' && <MoneyField label={t.asking} {...form.bind('asking')} />}
         {needsPrice && <MoneyField label={t.price} required {...form.bind('price')} />}
+        {needsPrice && sale.scope === 'business' && <VatField form={form} />}
         {status === 'completed' && (
           <MoneyField label={t.credited} {...form.bind('credited')} placeholder={moneyInput(expected)} />
         )}
@@ -345,7 +362,9 @@ export function SalePage() {
   const labels = s.attachments.filter((a) => a.kind === 'shipping_label' && !a.voidReason)
   return (
     <div className="space-y-4">
-      <PageTitle title={s.itemCount > 1 ? `${s.title} ${t.andMore(s.itemCount - 1)}` : s.title}>
+      <PageTitle
+        title={s.itemCount > 1 && !s.listingTitle ? `${s.title} ${t.andMore(s.itemCount - 1)}` : s.title}
+      >
         <LinkButton look="secondary" to="/sales/$id/edit" params={{ id }}>
           {t.edit}
         </LinkButton>
@@ -401,6 +420,14 @@ export function SalePage() {
         <Facts
           entries={[
             [t.price, amount(s.priceCents)],
+            [
+              t.vatType,
+              s.scope === 'business' && s.priceCents !== null
+                ? s.vatType
+                  ? t.saleVatTypes[s.vatType]
+                  : t.vatOpen
+                : null,
+            ],
             [t.asking, amount(s.askingCents)],
             [t.shippingCharged, s.shippingChargedCents > 0 ? money(s.shippingChargedCents) : null],
             [t.credited, amount(s.creditedCents)],
@@ -496,12 +523,12 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
     const equal = splitEqually(s.priceCents, s.items.length)
     return s.items.some((i, n) => i.priceCents !== equal[n])
   })
+  // The account that usually sells this kind of item is suggested.
+  const suggested = usable.find((a) => a.defaultScope === (item?.scope ?? 'business')) ?? usable[0]
   const form = useForm({
-    // The account that usually sells this kind of item is suggested.
-    salesAccountId:
-      s?.salesAccountId ??
-      (usable.find((a) => a.defaultScope === (item?.scope ?? 'business')) ?? usable[0])?.id ??
-      '',
+    salesAccountId: s?.salesAccountId ?? suggested?.id ?? '',
+    listingTitle: s?.listingTitle ?? '',
+    vatType: (s ? (s.vatType ?? '') : (suggested?.defaultVatType ?? '')) as string,
     status: (s?.status ?? 'offered') as string,
     asking: moneyInput(s?.askingCents ?? null),
     price: moneyInput(s?.priceCents ?? null),
@@ -544,6 +571,7 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
       completedOn: next === 'completed' ? today() : '',
     })
   const price = parseCents(v.price)
+  const business = parts.some((p) => p.scope === 'business')
   const [problem, setProblem] = useState<string | null>(null)
 
   const saving = useSave(
@@ -551,6 +579,8 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
       const shares = parts.map((p) => (ownSplit && parts.length > 1 ? parseCents(p.share) : null))
       const fields: Omit<SaleCreate, 'status'> = {
         salesAccountId: v.salesAccountId,
+        listingTitle: v.listingTitle,
+        vatType: (business && sold && (v.vatType as SaleVatType)) || null,
         listingUrl: v.listingUrl.trim(),
         externalId: v.externalId,
         offeredOn: (status !== 'draft' && v.offeredOn) || null,
@@ -664,6 +694,17 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
           />
         )}
         <ItemPicker parts={parts} onAdd={(part) => setParts((list) => [...list, part])} />
+        <div className="mt-4">
+          <Field
+            label={t.listingTitle}
+            hint={t.listingTitleHint}
+            placeholder={parts[0]?.title}
+            required={false}
+            maxLength={200}
+            autoComplete="off"
+            {...form.bind('listingTitle')}
+          />
+        </div>
       </Card>
 
       <Card>
@@ -672,6 +713,12 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
             label={t.account}
             options={Object.fromEntries(usable.map((a) => [a.id, a.name]))}
             {...form.bind('salesAccountId')}
+            onChange={(e) =>
+              form.set({
+                salesAccountId: e.target.value,
+                ...(s ? {} : { vatType: usable.find((a) => a.id === e.target.value)?.defaultVatType ?? '' }),
+              })
+            }
           />
           {!s && (
             <SelectField
@@ -687,6 +734,7 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
             <>
               <MoneyField label={t.price} required {...form.bind('price')} />
               {dateField('soldOn', t.soldOn, true)}
+              {business && <VatField form={form} />}
             </>
           )}
           {sent && dateField('sentOn', t.sentOn, status === 'sent')}

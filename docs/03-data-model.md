@@ -28,7 +28,10 @@ erDiagram
 | `ordered_on`, `received_on` | Dates |
 | `supplier_vat_type` | `private`, `small_business`, `margin_scheme`, `vat_invoice`, `unknown` |
 | `supplier_name`, `supplier_address`, `supplier_username` | Name and address are needed for the goods received record |
-| `goods_cents`, `shipping_cents`, `fee_cents` | Fee is buyer protection, for example. An empty `goods_cents` means the price is not known yet |
+| `place` | Name or place of the flea market |
+| `seller_shipping_cents`, `other_cents` | Shipping paid to the seller, which belongs to the buying price, and further costs |
+| `input_vat_cents` | VAT of the purchase that may be deducted, entered by the user |
+| `goods_cents`, `shipping_cents`, `fee_cents` | Shipping paid to the platform or a carrier. Fee is buyer protection, for example. An empty `goods_cents` means the price is not known yet |
 | `payment_method` | `balance` (money on the platform), `paypal`, `card`, `mobile_pay`, `klarna`, `bank_transfer`, `cash`, `other`. Empty if unknown |
 | `refund_cents`, `refund_on`, `ended_on` | Money returned by the seller, and the day of a cancellation or return |
 | `original_currency`, `original_amount_cents` | Only for purchases not made in euros |
@@ -47,7 +50,7 @@ erDiagram
 
 Whether an item is in stock, offered or sold is derived from its purchase and sales. It is not stored twice.
 
-The view `item_trade` gives the buying price and the proceeds of each item. Shares of bundles add up exactly. Refunds are subtracted, and a lost parcel counts with its compensation.
+The view `item_trade` gives the buying price and the proceeds of each item. Shares of bundles add up exactly. Refunds are subtracted, and a lost parcel counts with its compensation. It also gives all costs of the item and its deductible VAT.
 
 ### sales_account
 
@@ -55,6 +58,7 @@ The view `item_trade` gives the buying price and the proceeds of each item. Shar
 | --- | --- |
 | `platform`, `name` | For example Vinted and a display name. No login data |
 | `default_scope` | `business` or `private` |
+| `default_vat_type` | Suggested for new sales |
 | `is_active` | Old accounts stay for past sales |
 
 ### sale and sale_item
@@ -63,6 +67,8 @@ The view `item_trade` gives the buying price and the proceeds of each item. Shar
 | --- | --- |
 | `sales_account_id`, `listing_url`, `external_id` | Where it is offered |
 | `scope` | Same as all of its items |
+| `listing_title` | Own title of the listing. Empty: the name of the item is shown |
+| `vat_type` | `small_business`, `standard` (19 %), `margin`. Empty: still open |
 | `status` | See [01-requirements.md](01-requirements.md#selling) |
 | `offered_on`, `sold_on`, `sent_on`, `received_on`, `completed_on`, `ended_on` | Dates |
 | `asking_cents`, `price_cents`, `shipping_charged_cents` | Shipping only if the buyer pays it to the seller |
@@ -70,7 +76,7 @@ The view `item_trade` gives the buying price and the proceeds of each item. Shar
 | `buyer_name`, `buyer_address`, `buyer_username` | Optional |
 | `carrier`, `tracking_number` | Optional |
 
-`sale_item` links a sale to its items and stores each item's share of the price. Milestone 5 adds its VAT treatment (`private`, `small_business`, `margin`, `standard`) and its VAT rate. Calculated VAT amounts are stored when the period is closed.
+`sale_item` links a sale to its items and stores each item's share of the price. Milestone 5 adds other VAT rates. Calculated VAT amounts are stored when the period is closed.
 
 ### ledger_entry
 
@@ -108,7 +114,7 @@ Every movement of money is one entry. Reports that follow payment dates use only
 | `vat_status` | Start date, status, basis, filing period, margin method |
 | `vat_period` | Period, stored results, closing date |
 | `tax_year` | Year, turnover limits, lock date |
-| `settings` | Business details and preferences |
+| `settings` | Name, address and place for the next Eigenbeleg. One row |
 | `account`, `session`, login methods | Login. The exact tables follow the login library |
 | `setup_code` | Hash of the one-time setup code |
 | `auth_event` | Login history, see [02-architecture.md](02-architecture.md#login-history) |

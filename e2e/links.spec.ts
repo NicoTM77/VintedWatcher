@@ -59,7 +59,9 @@ test('connect bought and sold items and compare the prices', async ({ page, serv
   await expect(dialog).toHaveCount(0)
   await expect(missing).toHaveCount(0)
   await expect(page.getByText('15,50 €').first()).toBeVisible()
-  await expect(page.getByText('Mit ihnen hast du 15,50 € bezahlt, dann bleiben 12,50 €.')).toBeVisible()
+  await expect(
+    page.getByText('Mit Versand und Gebühren hast du 15,50 € bezahlt, dann bleiben 12,50 €.'),
+  ).toBeVisible()
   await expectNoSidewaysScrolling(page)
   await page.screenshot({ path: 'test-results/sale-linked-phone.png', fullPage: true })
 

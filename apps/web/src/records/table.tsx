@@ -84,9 +84,10 @@ function ItemTable({ rows }: { rows: TableRow[] }) {
     c.goods,
     c.shipping,
     c.fee,
+    c.other,
   ]
   const sale = [c.soldOn, c.saleProof, c.price]
-  const amounts = [c.goods, c.shipping, c.fee, c.price]
+  const amounts = [c.goods, c.shipping, c.fee, c.other, c.price]
   const column = (label: string, first: boolean) => (
     <th
       key={label}
@@ -199,6 +200,7 @@ function Row({ row: { item, purchase: p, sale: s } }: { row: TableRow }) {
       </td>
       <td className={`${numeric} ${cell}`}>{amount(p?.shippingCents)}</td>
       <td className={`${numeric} ${cell}`}>{amount(p?.feeCents)}</td>
+      <td className={`${numeric} ${cell}`}>{amount(p?.otherCents)}</td>
       <td className={`whitespace-nowrap ${cell} ${start}`}>
         {s?.soldOn ? (
           <Link to="/sales/$id" params={{ id: s.id }} className={link}>

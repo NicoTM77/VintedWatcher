@@ -53,9 +53,9 @@ To be confirmed with a tax adviser, because the answers change the figures:
 1. On which day does a Vinted sale count as received: when the amount is credited to the Vinted balance, or when it reaches the bank account? The app stores both dates and uses the balance date by default.
 2. How should goods be valued that move from private property into the business?
 3. Is compensation for a lost parcel part of turnover for the § 19 UStG limits?
-4. How should a private seller be recorded when Vinted does not reveal their address? See [05-tax-and-reports.md](05-tax-and-reports.md#goods-received).
+4. How should a private seller be recorded when Vinted does not reveal their address, and is "Keine Angabe" enough for a flea market? See [05-tax-and-reports.md](05-tax-and-reports.md#goods-received).
 5. Does the margin scheme apply to items moved from private property into the business?
-6. Do buyer protection and shipping belong to the purchase price when the margin is calculated? The app shows the difference without them, and separately what is left after them.
+6. Do buyer protection and shipping belong to the purchase price when the margin is calculated? The app counts only what the seller got, including shipping paid to the seller, and shows separately what is left after all costs.
 7. How are gifts treated that are sold by the business and have no purchase price?
 8. Which platform invoices allow a VAT deduction, and when does reverse charge apply?
 
@@ -68,7 +68,8 @@ To be confirmed with a tax adviser, because the answers change the figures:
 | 2 | Purchases, items, sales, statuses, private marking, file upload |
 | 2.1 | Buying and selling price side by side, reminders to offer an item, linking purchases and sales by hand |
 | 2.2 | Table with all purchase and sale details per item, payment method, Eigenbeleg as a kind of file |
-| 2.3 | Dashboard. The requirements are collected with the user after testing milestone 2 and then added to [01-requirements.md](01-requirements.md#screens) |
+| 2.3 | Figures of a year per month, form for an Eigenbeleg as PDF, details of the seller on arrival, own title for a listing |
+| 2.4 | Dashboard. The requirements are collected with the user after testing milestone 2 and then added to [01-requirements.md](01-requirements.md#screens) |
 | 3 | Link import and sharing from the iPhone |
 | 4 | Import of Vinted files and workbooks with bulk review |
 | 5 | Ledger, VAT and margin scheme, reports, exports, year lock, self-issued receipts |

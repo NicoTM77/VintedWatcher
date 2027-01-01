@@ -6,6 +6,7 @@ import {
   type AttachmentOwner,
   type AuditEntry,
   type AuthEvent,
+  type BuyerDetails,
   type ItemDetail,
   type ItemInput,
   type ItemRow,
@@ -33,9 +34,11 @@ import {
   type SalesAccountInput,
   type SaleUpdate,
   type ScopeChange,
+  type SelfReceiptInput,
   type SessionInfo,
   type TableRow,
   type UploadResult,
+  type YearFigures,
 } from '@vw/shared'
 
 export class ApiError extends Error {
@@ -113,6 +116,13 @@ export const queries = {
   notices: queryOptions({ queryKey: ['notices'], queryFn: () => get<LoginNotices>('/api/v1/login-notices') }),
   sessions: queryOptions({ queryKey: ['sessions'], queryFn: () => get<SessionInfo[]>('/api/v1/sessions') }),
   overview: queryOptions({ queryKey: ['overview'], queryFn: () => get<Overview>('/api/v1/overview') }),
+  year: (year: number) =>
+    queryOptions({
+      queryKey: ['year', year],
+      queryFn: () => get<YearFigures>(`/api/v1/year?year=${year}`),
+      placeholderData: (previous) => previous,
+    }),
+  buyer: queryOptions({ queryKey: ['buyer'], queryFn: () => get<BuyerDetails>('/api/v1/buyer') }),
   accounts: queryOptions({
     queryKey: ['accounts'],
     queryFn: () => get<SalesAccount[]>('/api/v1/sales-accounts'),
@@ -189,6 +199,8 @@ export const api = {
   updatePurchase: (id: string, input: PurchaseUpdate) => request('PUT', `/api/v1/purchases/${id}`, input),
   setPurchaseStatus: (id: string, input: PurchaseStatusInput) =>
     post(`/api/v1/purchases/${id}/status`, input),
+  createSelfReceipt: (id: string, input: SelfReceiptInput) =>
+    post<UploadResult>(`/api/v1/purchases/${id}/self-issued-receipt`, input),
   createItem: (input: ItemInput) => post<{ id: string }>('/api/v1/items', input),
   updateItem: (id: string, input: ItemUpdate) => request('PUT', `/api/v1/items/${id}`, input),
   linkItem: (id: string, itemId: string) => post(`/api/v1/items/${id}/link`, { itemId }),

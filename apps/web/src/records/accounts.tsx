@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import type { platforms, SalesAccount, Scope } from '@vw/shared'
+import type { platforms, SalesAccount, SaleVatType, Scope } from '@vw/shared'
 import { useState } from 'react'
 import { api, queries } from '../api.ts'
 import { useI18n } from '../i18n.tsx'
@@ -49,6 +49,7 @@ function AccountDialog({ account, onClose }: { account: SalesAccount | undefined
     name: account?.name ?? '',
     platform: (account?.platform ?? 'vinted') as string,
     defaultScope: (account?.defaultScope ?? 'business') as string,
+    defaultVatType: (account?.defaultVatType ?? '') as string,
     isActive: account?.isActive ?? true,
   })
   const v = form.values
@@ -57,6 +58,7 @@ function AccountDialog({ account, onClose }: { account: SalesAccount | undefined
       name: v.name,
       platform: v.platform as (typeof platforms)[number],
       defaultScope: v.defaultScope as Scope,
+      defaultVatType: (v.defaultVatType || null) as SaleVatType | null,
       isActive: v.isActive,
     }
     return account ? api.updateAccount(account.id, input) : api.createAccount(input)
@@ -72,6 +74,13 @@ function AccountDialog({ account, onClose }: { account: SalesAccount | undefined
           value={v.defaultScope as Scope}
           onChange={(defaultScope) => form.set({ defaultScope })}
         />
+        {v.defaultScope === 'business' && (
+          <SelectField
+            label={t.defaultVatType}
+            options={{ '': t.none, ...t.saleVatTypes }}
+            {...form.bind('defaultVatType')}
+          />
+        )}
         {account && (
           <Checkbox
             label={t.accountActive}

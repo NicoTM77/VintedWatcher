@@ -21,7 +21,9 @@ import {
   salesAccountSchema,
   saleUpdateSchema,
   scopeChangeSchema,
+  selfReceiptSchema,
   voidSchema,
+  yearQuerySchema,
 } from '@vw/shared'
 import { asc, eq, sql } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
@@ -48,10 +50,13 @@ import {
   getSale,
   listSales,
   missingPurchase,
+  missingVat,
   setSaleStatus,
   updateSale,
 } from './sales.ts'
+import { createSelfReceipt, lastBuyer } from './self-receipt.ts'
 import { listTable } from './table.ts'
+import { yearFigures } from './year.ts'
 
 interface Deps {
   db: Db
@@ -85,8 +90,8 @@ export async function registerRecords(app: FastifyInstance, { db, files, require
         return params.data.id
       }
 
-      const toAccount = ({ id, platform, name, defaultScope, isActive }: typeof salesAccount.$inferSelect) =>
-        ({ id, platform, name, defaultScope, isActive }) satisfies SalesAccount
+      const toAccount = ({ createdAt: _, ...row }: typeof salesAccount.$inferSelect) =>
+        row satisfies SalesAccount
       api.get('/sales-accounts', async () =>
         (await db.select().from(salesAccount).orderBy(asc(salesAccount.createdAt))).map(toAccount),
       )
@@ -128,6 +133,15 @@ export async function registerRecords(app: FastifyInstance, { db, files, require
         await db.transaction((tx) => setPurchaseStatus(tx, idOf(req), input))
         return { ok: true }
       })
+
+      api.post('/purchases/:id/self-issued-receipt', async (req, reply) => {
+        const input = parse(selfReceiptSchema, req.body)
+        return reply
+          .code(201)
+          .send(await db.transaction((tx) => createSelfReceipt(tx, files, idOf(req), input)))
+      })
+      api.get('/buyer', () => lastBuyer(db))
+      api.get('/year', (req) => yearFigures(db, parse(yearQuerySchema, req.query).year))
 
       api.get('/items', (req) => listItems(db, parse(itemQuerySchema, req.query)))
       api.get('/table', (req) => listTable(db, parse(itemQuerySchema, req.query)))
@@ -233,6 +247,7 @@ export async function registerRecords(app: FastifyInstance, { db, files, require
             .select({
               toOffer: sum(sql`${sale.status} = 'draft'`),
               missingPurchase: sum(missingPurchase),
+              missingVat: sum(missingVat),
               toSend: sum(sql`${sale.status} = 'send_pending'`),
               toComplete: sum(sql`${sale.status} = 'received'`),
               offered: sum(sql`${sale.status} = 'offered'`),

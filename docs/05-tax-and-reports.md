@@ -76,7 +76,22 @@ The VAT summary for a period can be closed after filing. Closing stores the calc
 
 § 143 AO requires the date, the supplier's name and address, a description, the price and a reference to the receipt. Vinted links do not contain a name or address. The app marks such purchases as incomplete and lists them on the dashboard, but lets the user save them.
 
-For purchases without a receipt, for example at a flea market, the app creates a self-issued receipt (*Eigenbeleg*) as a PDF with number, date, supplier, description, amount and reason. It is stored like any other receipt.
+For purchases without a receipt, for example at a flea market, the app creates a self-issued receipt (*Eigenbeleg*) as a PDF with number, date, supplier, description, amount and reason. It is stored like any other receipt. The line for the signature stays empty, so the document can be printed and signed.
+
+## Figures of a year
+
+An overview for the user, not a tax return. Only business items count. Purchases belong to the month of the purchase, sales to the month of the sale. Cancelled and returned purchases and sales are left out.
+
+| Figure | Calculation per item |
+| --- | --- |
+| Costs | Share of everything paid, minus refunds |
+| Proceeds | Share of price and shipping charged, minus refunds |
+| VAT, `small_business` | 0 |
+| VAT, `standard` | Contained in the proceeds at 19 % |
+| VAT, `margin` | Contained at 19 % in proceeds minus what the seller got, at least 0. Only if the seller is private, a small business or uses the margin scheme |
+| Result | Proceeds minus costs minus VAT, plus deductible VAT except for `small_business` |
+
+An item is open if its VAT or result cannot be calculated. It then counts in the proceeds, but not in the result. Selling fees and general expenses follow in milestone 5.
 
 ## Reports
 

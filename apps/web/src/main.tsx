@@ -16,8 +16,10 @@ import {
   type PurchaseStatus,
   purchaseGaps,
   purchaseStatuses,
+  type SaleGap,
   type SaleStatus,
   type Scope,
+  saleGaps,
   saleStatuses,
   scopes,
 } from '@vw/shared'
@@ -119,7 +121,7 @@ type SaleFilters = {
   q?: string | undefined
   status?: SaleStatus | undefined
   scope?: Scope | undefined
-  missing?: 'purchase' | undefined
+  missing?: SaleGap | undefined
 }
 
 /** Shows the app only to a complete login. The server enforces the same rules on its own. */
@@ -202,7 +204,7 @@ const routes = [
       q: text(s.q),
       status: oneOf(saleStatuses, s.status),
       scope: oneOf(scopes, s.scope),
-      missing: oneOf(['purchase'] as const, s.missing),
+      missing: oneOf(saleGaps, s.missing),
     }),
   }),
   createRoute({

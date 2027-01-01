@@ -23,7 +23,7 @@ import { attachmentsOf } from './files.ts'
 import { contains, insertItem, itemRows, setItemScope, totals, touched } from './items.ts'
 import { dateField, isActive, settle } from './sale-rules.ts'
 
-const firstTitle = sql<string>`coalesce((select i.title from ${saleItem} si join ${item} i on i.id = si.item_id
+const shownTitle = sql<string>`coalesce(${sale.listingTitle}, (select i.title from ${saleItem} si join ${item} i on i.id = si.item_id
   where si.sale_id = ${sale.id} order by si.position limit 1), '')`
 
 /** An ended sale needs no purchase, its item is no longer sold. */
@@ -32,15 +32,21 @@ export const missingPurchase = sql<boolean>`("sale"."status" not in ('withdrawn'
   and exists (select 1 from ${saleItem} si join ${item} i on i.id = si.item_id where si.sale_id = "sale"."id"
     and i.scope = 'business' and i.purchase_id is null and i.no_purchase is null))`
 
+/** Business items were sold, but it is not recorded how the sale is taxed. */
+export const missingVat = sql<boolean>`("sale"."scope" = 'business' and "sale"."vat_type" is null
+  and "sale"."status" in ('send_pending', 'sent', 'received', 'completed', 'lost'))`
+
 const rowFields = {
   id: sale.id,
   version: sale.version,
-  title: firstTitle,
+  title: shownTitle,
   itemCount: sql<number>`(select count(*)::int from ${saleItem} si where si.sale_id = ${sale.id})`,
   status: sale.status,
   scope: sale.scope,
   accountName: salesAccount.name,
   platform: salesAccount.platform,
+  vatType: sale.vatType,
+  defaultVatType: salesAccount.defaultVatType,
   statusOn: sql<string | null>`case ${sale.status} when 'offered' then ${sale.offeredOn}
     when 'send_pending' then ${sale.soldOn} when 'sent' then ${sale.sentOn} when 'received' then ${sale.receivedOn}
     when 'completed' then ${sale.completedOn}
@@ -70,13 +76,13 @@ export async function listSales(
 ): Promise<Page<SaleRow, SaleStatus>> {
   const filter = and(
     query.q
-      ? sql`(concat_ws(' ', ${sale.buyerName}, ${sale.buyerUsername}, ${sale.trackingNumber}, ${sale.externalId}) ilike ${contains(query.q)}
+      ? sql`(concat_ws(' ', ${sale.listingTitle}, ${sale.buyerName}, ${sale.buyerUsername}, ${sale.trackingNumber}, ${sale.externalId}) ilike ${contains(query.q)}
           or exists (select 1 from ${saleItem} si join ${item} i on i.id = si.item_id where si.sale_id = ${sale.id}
             and concat_ws(' ', i.number, i.title, i.brand) ilike ${contains(query.q)}))`
       : undefined,
     query.scope ? eq(sale.scope, query.scope) : undefined,
     query.account ? eq(sale.salesAccountId, query.account) : undefined,
-    query.missing ? missingPurchase : undefined,
+    query.missing && { purchase: missingPurchase, vat: missingVat }[query.missing],
   )
   const [rows, groups] = await Promise.all([
     db

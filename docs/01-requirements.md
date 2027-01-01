@@ -108,7 +108,7 @@ Real files never belong in the repository. Tests use invented data.
 
 | Screen | Purpose |
 | --- | --- |
-| Dashboard | Parcels to send, missing receipts, year totals, turnover limit. Further wishes follow in milestone 2.3 |
+| Dashboard | Parcels to send, missing receipts, year totals, turnover limit. Below them are the figures of a year, see below. Further wishes follow in milestone 2.4 |
 | Add | Link field, manual entry, camera |
 | Items | Stock list with search and filters |
 | Purchases, Sales | Lists by status, detail page with files and history |
@@ -126,6 +126,15 @@ The table has these columns, in this order:
 - Statuses and notes such as "Beleg fehlt".
 
 Receipts open in a new tab. Files marked as wrong are left out.
+
+The dashboard shows the figures of a chosen year, in total and per month: purchases, proceeds, number of sold items, VAT, result, deductible VAT and the number of open items. [05-tax-and-reports.md](05-tax-and-reports.md#figures-of-a-year) explains the calculation.
+
+### Forms that open along the way
+
+- **Flea market:** "Keine Angabe" is entered as name and address of the seller if both are empty.
+- **Arrival of a purchase:** asks for the date and the seller. What is known is filled in.
+- **Eigenbeleg:** opens when this kind of file is chosen. It is filled in from the purchase. Details of the seller that are added there are saved in the purchase too. Name and address of the business are remembered.
+- **Listing title:** a sale can have its own title. Without one it shows the name of the item.
 
 ## Interface rules
 

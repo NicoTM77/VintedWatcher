@@ -10,6 +10,7 @@ import type {
   PurchaseSource,
   PurchaseStatus,
   SaleStatus,
+  SaleVatType,
   Scope,
   SupplierVatType,
 } from '@vw/shared'
@@ -172,6 +173,7 @@ export const salesAccount = pgTable('sales_account', {
   platform: text('platform').$type<Platform>().notNull(),
   name: text('name').notNull(),
   defaultScope: text('default_scope').$type<Scope>().notNull(),
+  defaultVatType: text('default_vat_type').$type<SaleVatType>(),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: time('created_at').notNull().defaultNow(),
 })
@@ -191,10 +193,14 @@ export const purchase = pgTable(
     supplierName: text('supplier_name'),
     supplierAddress: text('supplier_address'),
     supplierUsername: text('supplier_username'),
+    place: text('place'),
     paymentMethod: text('payment_method').$type<PaymentMethod>(),
     goodsCents: cents('goods_cents'),
     shippingCents: cents('shipping_cents').notNull().default(0),
     feeCents: cents('fee_cents').notNull().default(0),
+    sellerShippingCents: cents('seller_shipping_cents').notNull().default(0),
+    otherCents: cents('other_cents').notNull().default(0),
+    inputVatCents: cents('input_vat_cents'),
     refundCents: cents('refund_cents'),
     refundOn: date('refund_on'),
     originalCurrency: text('original_currency'),
@@ -247,6 +253,8 @@ export const sale = pgTable(
       .references(() => salesAccount.id),
     scope: text('scope').$type<Scope>().notNull(),
     status: text('status').$type<SaleStatus>().notNull(),
+    listingTitle: text('listing_title'),
+    vatType: text('vat_type').$type<SaleVatType>(),
     listingUrl: text('listing_url'),
     externalId: text('external_id'),
     offeredOn: date('offered_on'),
@@ -297,7 +305,7 @@ export const saleItem = pgTable(
 )
 
 /**
- * What each item cost and brought in, see migration 0002. Shares of bundles always add up to the
+ * What each item cost and brought in, see migration 0004. Shares of bundles always add up to the
  * amounts of the purchase and the sale.
  */
 export const itemTrade = pgView('item_trade', {
@@ -305,7 +313,22 @@ export const itemTrade = pgView('item_trade', {
   boughtCents: cents('bought_cents'),
   saleId: uuid('sale_id'),
   soldCents: cents('sold_cents'),
+  /** Everything paid, after refunds. */
+  costCents: cents('cost_cents'),
+  inputVatCents: cents('input_vat_cents'),
 }).existing()
+
+/** One row with what is filled in again for the next Eigenbeleg. */
+export const settings = pgTable(
+  'settings',
+  {
+    id: integer('id').primaryKey().default(1),
+    buyerName: text('buyer_name').notNull(),
+    buyerAddress: text('buyer_address').notNull(),
+    issuedAt: text('issued_at').notNull(),
+  },
+  (t) => [check('settings_one_row', sql`${t.id} = 1`)],
+)
 
 export const attachment = pgTable(
   'attachment',

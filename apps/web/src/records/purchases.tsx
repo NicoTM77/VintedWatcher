@@ -2,6 +2,7 @@ import { useInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import {
   MAX_ITEMS,
+  NOT_STATED,
   type PaymentMethod,
   type PurchaseDetail,
   type PurchaseRow,
@@ -50,6 +51,8 @@ import {
 import { ItemLine } from './items.tsx'
 import { LinkButton } from './links.tsx'
 import { countsOf, Rows } from './list.tsx'
+import { SelfReceiptDialog } from './self-receipt.tsx'
+import { SupplierFields, supplierInput, supplierOf } from './supplier.tsx'
 import { Trade, TradeCard } from './trade.tsx'
 
 const listRoute = getRouteApi('/purchases')
@@ -141,12 +144,9 @@ export function PurchasePage() {
   const { t, money, day } = useI18n()
   const { id } = detailRoute.useParams()
   const { data: p } = useSuspenseQuery(queries.purchase(id))
-  const [dialog, setDialog] = useState(false)
-  const arrived = useSave(() =>
-    api.setPurchaseStatus(id, { status: 'received', date: today(), version: p.version }),
-  )
+  const [dialog, setDialog] = useState<'received' | 'other' | 'receipt' | null>(null)
   const onItsWay = p.status === 'ordered' || p.status === 'shipped'
-  const hasFees = p.shippingCents > 0 || p.feeCents > 0
+  const hasFees = p.totalCents !== p.goodsCents
   return (
     <div className="space-y-4">
       <PageTitle title={p.itemCount > 1 ? `${p.title} ${t.andMore(p.itemCount - 1)}` : p.title}>
@@ -167,17 +167,12 @@ export function PurchasePage() {
             ))}
           </span>
           <span className="flex flex-wrap gap-2">
-            <Button look="secondary" onClick={() => setDialog(true)}>
+            <Button look="secondary" onClick={() => setDialog('other')}>
               {t.otherStatus}
             </Button>
-            {onItsWay && (
-              <Button disabled={arrived.isPending} onClick={() => arrived.mutate(undefined)}>
-                {t.purchaseStatuses.received}
-              </Button>
-            )}
+            {onItsWay && <Button onClick={() => setDialog('received')}>{t.purchaseStatuses.received}</Button>}
           </span>
         </div>
-        <ErrorText error={arrived.error} />
       </Card>
 
       {p.soldCount > 0 && (
@@ -209,6 +204,9 @@ export function PurchasePage() {
             [t.goods, hasFees && p.goodsCents !== null ? money(p.goodsCents) : null],
             [t.shipping, p.shippingCents > 0 ? money(p.shippingCents) : null],
             [t.fee, p.feeCents > 0 ? money(p.feeCents) : null],
+            [t.sellerShipping, p.sellerShippingCents > 0 ? money(p.sellerShippingCents) : null],
+            [t.otherCosts, p.otherCents > 0 ? money(p.otherCents) : null],
+            [t.inputVat, p.inputVatCents === null ? null : money(p.inputVatCents)],
             [
               t.foreignAmount,
               p.originalAmountCents === null
@@ -218,6 +216,7 @@ export function PurchasePage() {
             [t.refund, p.refundCents === null ? null : `${money(p.refundCents)}, ${day(p.refundOn ?? '')}`],
             [t.paymentMethod, p.paymentMethod && t.paymentMethods[p.paymentMethod]],
             [t.source, t.sources[p.source]],
+            [t.place, p.place],
             [t.orderedOn, day(p.orderedOn)],
             [t.receivedOn, p.receivedOn && day(p.receivedOn)],
             [t.endedOn, p.endedOn && day(p.endedOn)],
@@ -235,16 +234,38 @@ export function PurchasePage() {
         id={id}
         files={p.attachments}
         kinds={['receipt', 'invoice', 'self_issued_receipt', 'listing_photo', 'other']}
+        onSelfReceipt={() => setDialog('receipt')}
       />
       <Changes id={id} />
-      {dialog && <StatusDialog purchase={p} onClose={() => setDialog(false)} />}
+      {dialog === 'receipt' && <SelfReceiptDialog purchase={p} onClose={() => setDialog(null)} />}
+      {(dialog === 'received' || dialog === 'other') && (
+        <StatusDialog
+          purchase={p}
+          {...(dialog === 'received' ? { target: dialog } : {})}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   )
 }
 
-function StatusDialog({ purchase: p, onClose }: { purchase: PurchaseDetail; onClose: () => void }) {
+/** Without a target the status can be chosen. When the goods arrive, it asks for the seller. */
+function StatusDialog({
+  purchase: p,
+  target,
+  onClose,
+}: {
+  purchase: PurchaseDetail
+  target?: PurchaseStatus
+  onClose: () => void
+}) {
   const { t, moneyInput } = useI18n()
-  const form = useForm({ status: p.status as string, date: today(), refund: moneyInput(p.refundCents) })
+  const form = useForm({
+    status: (target ?? p.status) as string,
+    date: p.receivedOn ?? today(),
+    refund: moneyInput(p.refundCents),
+    ...supplierOf(p),
+  })
   const status = form.values.status as PurchaseStatus
   const ended = status === 'cancelled' || status === 'returned'
   const saving = useSave(
@@ -253,18 +274,38 @@ function StatusDialog({ purchase: p, onClose }: { purchase: PurchaseDetail; onCl
         status,
         date: form.values.date,
         ...(ended ? { refundCents: parseCents(form.values.refund) } : {}),
+        ...(status === 'received' ? { supplier: supplierInput(form.values) } : {}),
         version: p.version,
       }),
     onClose,
   )
   return (
-    <Dialog title={t.otherStatus} onClose={onClose}>
+    <Dialog title={target ? t.purchaseStatuses[target] : t.otherStatus} onClose={onClose}>
       <form className="space-y-4" onSubmit={submit(() => saving.mutate(undefined))}>
-        <SelectField label={t.status} options={t.purchaseStatuses} {...form.bind('status')} />
+        {!target && (
+          <SelectField
+            label={t.status}
+            options={t.purchaseStatuses}
+            {...form.bind('status')}
+            onChange={(e) =>
+              form.set({
+                status: e.target.value,
+                date: (e.target.value === 'received' && p.receivedOn) || today(),
+              })
+            }
+          />
+        )}
         {(ended || status === 'received') && (
           <Field label={t.date} type="date" max={today()} {...form.bind('date')} />
         )}
         {ended && <MoneyField label={t.purchaseRefund} {...form.bind('refund')} />}
+        {status === 'received' && (
+          <fieldset className="space-y-4">
+            <legend className="text-base font-semibold">{t.supplier}</legend>
+            <p className={muted}>{t.arrivedText}</p>
+            <SupplierFields form={form} />
+          </fieldset>
+        )}
         <ErrorText error={saving.error} />
         <DialogButtons label={t.save} pending={saving.isPending} onClose={onClose} />
       </form>
@@ -309,6 +350,10 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
     goods: moneyInput(p?.goodsCents ?? null),
     shipping: fee(p?.shippingCents),
     fee: fee(p?.feeCents),
+    sellerShipping: fee(p?.sellerShippingCents),
+    otherCosts: fee(p?.otherCents),
+    inputVat: moneyInput(p?.inputVatCents ?? null),
+    place: p?.place ?? '',
     paymentMethod: (p?.paymentMethod ?? '') as string,
     supplierVatType: (p?.supplierVatType ?? 'unknown') as string,
     supplierName: p?.supplierName ?? '',
@@ -340,7 +385,10 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
     setItems((list) => list.map((i) => (i.key === key ? { ...i, ...changes } : i)))
 
   const goods = parseCents(v.goods)
-  const extra = (parseCents(v.shipping) ?? 0) + (parseCents(v.fee) ?? 0)
+  const extra = [v.shipping, v.fee, v.sellerShipping, v.otherCosts].reduce(
+    (sum, text) => sum + (parseCents(text) ?? 0),
+    0,
+  )
   const total = goods === null ? null : goods + extra
   const received = p ? p.receivedOn !== null : v.status === 'received'
 
@@ -353,6 +401,10 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
         goodsCents: goods,
         shippingCents: parseCents(v.shipping) ?? 0,
         feeCents: parseCents(v.fee) ?? 0,
+        sellerShippingCents: parseCents(v.sellerShipping) ?? 0,
+        otherCents: parseCents(v.otherCosts) ?? 0,
+        inputVatCents: parseCents(v.inputVat),
+        place: v.place,
         paymentMethod: (v.paymentMethod || null) as PaymentMethod | null,
         supplierVatType: v.supplierVatType as SupplierVatType,
         supplierName: v.supplierName,
@@ -480,7 +532,17 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
             onChange={(e) =>
               form.set({
                 source: e.target.value,
-                ...(e.target.value === 'local' ? { status: 'received' } : {}),
+                // At a flea market nobody gives a name, so that is recorded right away.
+                ...(e.target.value === 'local'
+                  ? {
+                      status: 'received',
+                      supplierName: v.supplierName || NOT_STATED,
+                      supplierAddress: v.supplierAddress || NOT_STATED,
+                    }
+                  : {
+                      supplierName: v.supplierName === NOT_STATED ? '' : v.supplierName,
+                      supplierAddress: v.supplierAddress === NOT_STATED ? '' : v.supplierAddress,
+                    }),
               })
             }
           />
@@ -511,6 +573,9 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
               />
             </div>
           )}
+          {(v.source === 'local' || v.place) && (
+            <Field label={t.place} required={false} maxLength={200} {...form.bind('place')} />
+          )}
           {received && <Field label={t.receivedOn} type="date" max={today()} {...form.bind('receivedOn')} />}
         </div>
       </Card>
@@ -520,8 +585,10 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
           <div className="sm:col-span-2">
             <MoneyField label={t.goods} hint={t.goodsHint} {...form.bind('goods')} />
           </div>
-          <MoneyField label={t.shipping} {...form.bind('shipping')} />
+          <MoneyField label={t.shipping} hint={t.shippingHint} {...form.bind('shipping')} />
           <MoneyField label={t.fee} {...form.bind('fee')} />
+          <MoneyField label={t.sellerShipping} hint={t.sellerShippingHint} {...form.bind('sellerShipping')} />
+          <MoneyField label={t.otherCosts} hint={t.otherCostsHint} {...form.bind('otherCosts')} />
           <div className="sm:col-span-2">
             <SelectField
               label={t.paymentMethod}
@@ -539,10 +606,7 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
       <Card title={t.supplier}>
         <div className="grid gap-4 sm:grid-cols-2">
           <p className={`sm:col-span-2 ${muted}`}>{t.supplierHint}</p>
-          <SelectField label={t.supplierVatType} options={t.vatTypes} {...form.bind('supplierVatType')} />
-          <Field label={t.username} required={false} autoComplete="off" {...form.bind('supplierUsername')} />
-          <Field label={t.name} required={false} autoComplete="off" {...form.bind('supplierName')} />
-          <TextArea label={t.address} rows={2} autoComplete="off" {...form.bind('supplierAddress')} />
+          <SupplierFields form={form} />
         </div>
       </Card>
 
@@ -560,6 +624,9 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
             {...form.bind('originalCurrency')}
           />
           <MoneyField label={t.foreignAmount} {...form.bind('originalAmount')} />
+          <div className="sm:col-span-2">
+            <MoneyField label={t.inputVat} hint={t.inputVatHint} {...form.bind('inputVat')} />
+          </div>
           {p && (
             <>
               <MoneyField label={t.purchaseRefund} {...form.bind('refund')} />

@@ -8,7 +8,7 @@ import {
   parseCents,
   type Scope,
 } from '@vw/shared'
-import { Camera, FileText, FileUp, Package } from 'lucide-react'
+import { Camera, FilePlus, FileText, FileUp, Package } from 'lucide-react'
 import { type ChangeEvent, type FormEvent, type ReactNode, useEffect, useId, useState } from 'react'
 import { api, queries } from '../api.ts'
 import { useI18n } from '../i18n.tsx'
@@ -149,12 +149,15 @@ export function Files({
   id,
   files,
   kinds,
+  onSelfReceipt,
 }: {
   owner: AttachmentOwner
   id: string
   files: Attachment[]
   /** Kinds that make sense here. The first one is suggested. */
   kinds: AttachmentKind[]
+  /** Opens the form that creates an Eigenbeleg. */
+  onSelfReceipt?: () => void
 }) {
   const { t, dateTime } = useI18n()
   const [chosen, setKind] = useState<AttachmentKind | null>(null)
@@ -219,8 +222,17 @@ export function Files({
           label={t.kind}
           options={options}
           value={kind}
-          onChange={(e) => setKind(e.target.value as AttachmentKind)}
+          onChange={(e) => {
+            setKind(e.target.value as AttachmentKind)
+            if (e.target.value === 'self_issued_receipt') onSelfReceipt?.()
+          }}
         />
+        {kind === 'self_issued_receipt' && onSelfReceipt && (
+          <Button className="w-full" onClick={onSelfReceipt}>
+            <FilePlus size={18} aria-hidden />
+            {t.selfReceipt.create}
+          </Button>
+        )}
         <div className="flex flex-wrap gap-2">
           {/* Only devices with a touch screen open the camera for this. */}
           <label className={`${buttonLook} pointer-fine:hidden`}>
@@ -470,6 +482,12 @@ function useDescribe() {
     goodsCents: t.goods,
     shippingCents: t.shipping,
     feeCents: t.fee,
+    sellerShippingCents: t.sellerShipping,
+    otherCents: t.otherCosts,
+    inputVatCents: t.inputVat,
+    place: t.place,
+    listingTitle: t.listingTitle,
+    vatType: t.vatType,
     costCents: t.cost,
     noPurchase: t.noPurchase,
     paymentMethod: t.paymentMethod,
@@ -501,6 +519,7 @@ function useDescribe() {
     if (field === 'scope') return t.scopes
     if (field === 'source') return t.sources
     if (field === 'supplierVatType') return t.vatTypes
+    if (field === 'vatType') return t.saleVatTypes
     if (field === 'carrier') return t.carriers
     if (field === 'noPurchase') return t.noPurchaseReasons
     if (field === 'paymentMethod') return t.paymentMethods

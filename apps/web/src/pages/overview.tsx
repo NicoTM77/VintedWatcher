@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { PurchaseGap, SaleStatus } from '@vw/shared'
+import type { PurchaseGap, SaleGap, SaleStatus } from '@vw/shared'
 import { ShieldAlert } from 'lucide-react'
 import { api, queries } from '../api.ts'
 import { deviceName } from '../device.ts'
 import { useI18n } from '../i18n.tsx'
 import { muted, PageTitle } from '../records/common.tsx'
 import { LinkButton } from '../records/links.tsx'
+import { YearOverview } from '../records/year.tsx'
 import { Card } from '../ui.tsx'
 
 function LoginNotice() {
@@ -67,7 +68,7 @@ function Task({ n, text, ...target }: { n: number; text: string } & Target) {
   )
 }
 type Target =
-  | { to: '/sales'; search: { status: SaleStatus } | { missing: 'purchase' } }
+  | { to: '/sales'; search: { status: SaleStatus } | { missing: SaleGap } }
   | { to: '/purchases'; search: { missing: PurchaseGap } }
 
 export function OverviewPage() {
@@ -76,6 +77,7 @@ export function OverviewPage() {
   const open =
     o.toOffer +
     o.missingPurchase +
+    o.missingVat +
     o.toSend +
     o.toComplete +
     o.incoming +
@@ -102,6 +104,7 @@ export function OverviewPage() {
             to="/sales"
             search={{ missing: 'purchase' }}
           />
+          <Task n={o.missingVat} text={t.tasks.missingVat} to="/sales" search={{ missing: 'vat' }} />
           <Task n={o.incoming} text={t.tasks.incoming} to="/purchases" search={{ missing: 'arrival' }} />
           <Task
             n={o.missingPrice}
@@ -142,6 +145,7 @@ export function OverviewPage() {
           ))}
         </dl>
       </Card>
+      <YearOverview />
     </div>
   )
 }

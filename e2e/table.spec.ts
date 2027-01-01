@@ -42,6 +42,8 @@ test('the table shows purchase, sale and receipts of every item', async ({ page,
   await page.getByLabel('Bestell- oder Artikelnummer').fill('T-4711')
   await page.getByRole('button', { name: 'Speichern' }).click()
   await page.getByLabel('Art der Datei').selectOption('self_issued_receipt')
+  // An own document can still be added instead of creating one.
+  await page.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click()
   await page
     .getByLabel('Datei auswählen')
     .setInputFiles({ name: 'eigenbeleg.pdf', mimeType: 'application/pdf', buffer: pdf('Eigenbeleg') })

@@ -5,6 +5,10 @@ import { z } from './zod.ts'
 export const purchaseGaps = ['receipt', 'supplier', 'price', 'arrival'] as const
 export type PurchaseGap = (typeof purchaseGaps)[number]
 
+/** What a sale still lacks. */
+export const saleGaps = ['purchase', 'vat'] as const
+export type SaleGap = (typeof saleGaps)[number]
+
 export const scopes = ['business', 'private'] as const
 export const purchaseSources = ['vinted', 'ebay', 'classifieds', 'local', 'private_stock', 'other'] as const
 export const purchaseStatuses = ['ordered', 'shipped', 'received', 'cancelled', 'returned'] as const
@@ -30,6 +34,10 @@ export const paymentMethods = [
 export const purchaseProofs: readonly AttachmentKind[] = ['receipt', 'invoice', 'self_issued_receipt']
 /** Files that prove a sale. */
 export const saleProofs: readonly AttachmentKind[] = ['receipt', 'invoice', 'dropoff_receipt']
+/** Entered where a seller stays unknown, for example at a flea market. German, like all tax records. */
+export const NOT_STATED = 'Keine Angabe'
+/** How a business sale is taxed. Without it the VAT of the sale stays open. */
+export const saleVatTypes = ['small_business', 'standard', 'margin'] as const
 export const platforms = ['vinted', 'ebay', 'other'] as const
 export const saleStatuses = [
   'draft',
@@ -65,6 +73,7 @@ export type PurchaseSource = (typeof purchaseSources)[number]
 export type PurchaseStatus = (typeof purchaseStatuses)[number]
 export type SupplierVatType = (typeof supplierVatTypes)[number]
 export type PaymentMethod = (typeof paymentMethods)[number]
+export type SaleVatType = (typeof saleVatTypes)[number]
 export type Platform = (typeof platforms)[number]
 export type SaleStatus = (typeof saleStatuses)[number]
 export type NoPurchase = (typeof noPurchaseReasons)[number]
@@ -124,23 +133,33 @@ export const salesAccountSchema = z.object({
   platform: z.enum(platforms),
   name: z.string().trim().min(1, 'NAME_MISSING').max(80),
   defaultScope: z.enum(scopes),
+  defaultVatType: z.enum(saleVatTypes).nullable().default(null),
   isActive: z.boolean().default(true),
 })
 
+const supplier = {
+  supplierVatType: z.enum(supplierVatTypes).default('unknown'),
+  supplierName: text(200),
+  supplierAddress: text(500),
+  supplierUsername: text(100),
+}
 const purchaseFields = z.object({
   source: z.enum(purchaseSources),
   sourceUrl: url,
   externalId: text(100),
   orderedOn: day,
   receivedOn: optionalDay,
-  supplierVatType: z.enum(supplierVatTypes).default('unknown'),
-  supplierName: text(200),
-  supplierAddress: text(500),
-  supplierUsername: text(100),
+  ...supplier,
+  place: text(200),
   paymentMethod: z.enum(paymentMethods).nullable().default(null),
   goodsCents: amount,
   shippingCents: cents.default(0),
   feeCents: cents.default(0),
+  /** Shipping that went to the seller. It belongs to the price for the margin scheme. */
+  sellerShippingCents: cents.default(0),
+  otherCents: cents.default(0),
+  /** VAT from proper invoices that may be deducted. */
+  inputVatCents: amount,
   refundCents: amount,
   refundOn: optionalDay,
   originalCurrency: z
@@ -172,6 +191,24 @@ export const purchaseStatusSchema = z.object({
   status: z.enum(purchaseStatuses),
   date: day,
   refundCents: cents.nullable().optional(),
+  /** Replaces what is known about the seller. Asked for when the goods arrive. */
+  supplier: z.object(supplier).optional(),
+  version,
+})
+/** Creates an Eigenbeleg. Details of the purchase that are entered on the way are saved there too. */
+export const selfReceiptSchema = z.object({
+  ...supplier,
+  place: text(200),
+  paymentMethod: z.enum(paymentMethods).nullable().default(null),
+  externalId: text(100),
+  number: z.string().trim().min(1, 'NUMBER_MISSING').max(50),
+  buyerName: z.string().trim().min(1, 'NAME_MISSING').max(200),
+  buyerAddress: z.string().trim().min(1, 'ADDRESS_MISSING').max(500),
+  reference: text(300),
+  reason,
+  enclosures: text(1000),
+  issuedOn: day,
+  issuedAt: z.string().trim().min(1, 'PLACE_MISSING').max(100),
   version,
 })
 
@@ -202,6 +239,9 @@ export const noPurchaseSchema = z.object({ noPurchase: z.enum(noPurchaseReasons)
 
 const saleFields = z.object({
   salesAccountId: z.uuid(),
+  /** Title of the own listing. Without it the title of the item is shown. */
+  listingTitle: text(200),
+  vatType: z.enum(saleVatTypes).nullable().default(null),
   listingUrl: url,
   externalId: text(100),
   offeredOn: optionalDay,
@@ -244,6 +284,7 @@ export const saleUpdateSchema = saleFields.extend({ version })
 export const saleStatusSchema = z.object({
   status: z.enum(saleStatuses),
   date: day,
+  vatType: z.enum(saleVatTypes).nullable().optional(),
   askingCents: cents.nullable().optional(),
   priceCents: cents.optional(),
   creditedCents: cents.optional(),
@@ -289,14 +330,16 @@ export const saleQuerySchema = z.object({
   status: z.enum(saleStatuses).optional(),
   scope: z.enum(scopes).optional(),
   account: z.uuid().optional(),
-  missing: z.literal('purchase').optional(),
+  missing: z.enum(saleGaps).optional(),
 })
+export const yearQuerySchema = z.object({ year: z.coerce.number().int().min(2000).max(2100) })
 
 export type SalesAccountInput = z.input<typeof salesAccountSchema>
 export type PurchaseInput = z.input<typeof purchaseFields>
 export type PurchaseCreate = z.input<typeof purchaseCreateSchema>
 export type PurchaseUpdate = z.input<typeof purchaseUpdateSchema>
 export type PurchaseStatusInput = z.input<typeof purchaseStatusSchema>
+export type SelfReceiptInput = z.input<typeof selfReceiptSchema>
 export type ItemInput = z.input<typeof itemFields>
 export type ItemUpdate = z.input<typeof itemUpdateSchema>
 export type ScopeChange = z.input<typeof scopeChangeSchema>
@@ -320,6 +363,8 @@ export interface SalesAccount {
   platform: Platform
   name: string
   defaultScope: Scope
+  /** Suggested for new sales. */
+  defaultVatType: SaleVatType | null
   isActive: boolean
 }
 export interface Attachment {
@@ -395,10 +440,15 @@ export interface PurchaseDetail extends PurchaseRow {
   supplierName: string | null
   supplierAddress: string | null
   supplierUsername: string | null
+  /** Where it was bought, for example the name of the flea market. */
+  place: string | null
   paymentMethod: PaymentMethod | null
   goodsCents: number | null
   shippingCents: number
   feeCents: number
+  sellerShippingCents: number
+  otherCents: number
+  inputVatCents: number | null
   refundCents: number | null
   refundOn: string | null
   originalCurrency: string | null
@@ -432,6 +482,7 @@ export interface TableRow {
         goodsCents: number | null
         shippingCents: number | null
         feeCents: number | null
+        otherCents: number | null
         refundCents: number | null
         files: ProofFile[]
       })
@@ -453,6 +504,9 @@ export interface SaleRow {
   scope: Scope
   accountName: string
   platform: Platform
+  vatType: SaleVatType | null
+  /** Usual value of the account, as a suggestion. */
+  defaultVatType: SaleVatType | null
   /** When the sale reached its current status. */
   statusOn: string | null
   askingCents: number | null
@@ -469,6 +523,7 @@ export interface SaleRow {
 }
 export interface SaleDetail extends SaleRow {
   salesAccountId: string
+  listingTitle: string | null
   listingUrl: string | null
   externalId: string | null
   offeredOn: string | null
@@ -501,7 +556,37 @@ export interface AuditEntry {
   changes: Record<string, [unknown, unknown]>
 }
 
+/** Business figures of one month. Purchases count by date of purchase, sales by date of sale. */
+export interface MonthFigures {
+  boughtCents: number
+  soldCents: number
+  soldCount: number
+  vatCents: number
+  inputVatCents: number
+  /** Proceeds minus all costs of the sold items and VAT. */
+  resultCents: number
+  /** Sold items whose VAT or result cannot be calculated yet. They are missing in both sums. */
+  openCount: number
+}
+export interface YearFigures {
+  year: number
+  /** Years with entries, the newest first. */
+  years: number[]
+  /** January to December. */
+  months: MonthFigures[]
+  total: MonthFigures
+  /** Business items of all years that lack something. */
+  hints: number
+}
+/** Filled in for the next Eigenbeleg. */
+export interface BuyerDetails {
+  buyerName: string
+  buyerAddress: string
+  issuedAt: string
+}
+
 export interface Overview {
+  missingVat: number
   toOffer: number
   missingPurchase: number
   toSend: number

@@ -23,8 +23,14 @@ import { createDrafts, dropDrafts } from './links.ts'
 type Purchase = typeof purchase.$inferSelect
 type State = Pick<Purchase, 'status' | 'orderedOn' | 'receivedOn' | 'endedOn' | 'refundCents' | 'refundOn'>
 
-const totalOf = (p: Pick<Purchase, 'goodsCents' | 'shippingCents' | 'feeCents'>) =>
-  p.goodsCents === null ? null : p.goodsCents + p.shippingCents + p.feeCents
+type Amounts = Pick<
+  Purchase,
+  'goodsCents' | 'shippingCents' | 'feeCents' | 'sellerShippingCents' | 'otherCents'
+>
+export const totalOf = (p: Amounts) =>
+  p.goodsCents === null
+    ? null
+    : p.goodsCents + p.shippingCents + p.feeCents + p.sellerShippingCents + p.otherCents
 
 /** Clears dates that do not fit the status and checks the rest. */
 function settle<T extends State>(input: T): T {
@@ -87,6 +93,8 @@ const rowFields = {
   goodsCents: purchase.goodsCents,
   shippingCents: purchase.shippingCents,
   feeCents: purchase.feeCents,
+  sellerShippingCents: purchase.sellerShippingCents,
+  otherCents: purchase.otherCents,
   hasBusiness: sql<boolean>`${isBusiness}`,
   noReceipt,
   noSupplier,
@@ -100,19 +108,20 @@ const rowFields = {
     where (i.purchase_id = ${col.id} or a.purchase_id = ${col.id}) and a.voided_at is null
     and a.thumbnail_path is not null and a.kind in ('item_photo', 'listing_photo') order by a.created_at limit 1)`,
 }
-type Raw = Pick<Purchase, 'goodsCents' | 'shippingCents' | 'feeCents'> & {
+type Raw = Amounts & {
   noReceipt: boolean
   noSupplier: boolean
   noPrice: boolean
 } & Omit<PurchaseRow, 'totalCents' | 'missing'>
 
 function toRow(raw: Raw): PurchaseRow {
-  const { goodsCents, shippingCents, feeCents, noReceipt, noSupplier, noPrice, ...row } = raw
+  const { goodsCents, shippingCents, feeCents, sellerShippingCents, otherCents, ...rest } = raw
+  const { noReceipt, noSupplier, noPrice, ...row } = rest
   const missing: PurchaseRow['missing'] = []
   if (noPrice) missing.push('price')
   if (noReceipt) missing.push('receipt')
   if (noSupplier) missing.push('supplier')
-  return { ...row, totalCents: totalOf({ goodsCents, shippingCents, feeCents }), missing }
+  return { ...row, totalCents: totalOf(raw), missing }
 }
 
 export async function listPurchases(
@@ -213,7 +222,7 @@ export async function createPurchase(tx: Tx, input: z.output<typeof purchaseCrea
   return row.id
 }
 
-async function lockPurchase(tx: Tx, id: string, version: number) {
+export async function lockPurchase(tx: Tx, id: string, version: number) {
   const [row] = await tx.select().from(purchase).where(eq(purchase.id, id)).for('update')
   if (!row) throw notFound()
   if (row.version !== version) throw new Problem(409, 'CHANGED_ELSEWHERE')
@@ -315,7 +324,7 @@ export async function setPurchaseStatus(tx: Tx, id: string, input: z.output<type
     refundCents: input.refundCents === undefined ? before.refundCents : input.refundCents,
     refundOn: input.refundCents ? input.date : before.refundOn,
   })
-  const values = { status, orderedOn, receivedOn, endedOn, refundCents, refundOn }
+  const values = { status, orderedOn, receivedOn, endedOn, refundCents, refundOn, ...input.supplier }
   await tx
     .update(purchase)
     .set({ ...values, ...touched, version: input.version + 1 })
