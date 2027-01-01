@@ -34,6 +34,7 @@ import {
   type SaleUpdate,
   type ScopeChange,
   type SessionInfo,
+  type TableRow,
   type UploadResult,
 } from '@vw/shared'
 
@@ -117,6 +118,7 @@ export const queries = {
     queryFn: () => get<SalesAccount[]>('/api/v1/sales-accounts'),
   }),
   purchases: (filters: Filters) => list<PurchaseRow, PurchaseStatus>('purchases', filters),
+  table: (filters: Filters) => list<TableRow, ItemState>('table', filters),
   items: (filters: Filters) => list<ItemRow, ItemState>('items', filters),
   sales: (filters: Filters) => list<SaleRow, SaleStatus>('sales', filters),
   /** What can be offered, for choosing items in a sale. */

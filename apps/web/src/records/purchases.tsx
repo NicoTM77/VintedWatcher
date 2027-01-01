@@ -2,6 +2,7 @@ import { useInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import {
   MAX_ITEMS,
+  type PaymentMethod,
   type PurchaseDetail,
   type PurchaseRow,
   type PurchaseSource,
@@ -215,6 +216,7 @@ export function PurchasePage() {
                 : `${(p.originalAmountCents / 100).toFixed(2)} ${p.originalCurrency ?? ''}`,
             ],
             [t.refund, p.refundCents === null ? null : `${money(p.refundCents)}, ${day(p.refundOn ?? '')}`],
+            [t.paymentMethod, p.paymentMethod && t.paymentMethods[p.paymentMethod]],
             [t.source, t.sources[p.source]],
             [t.orderedOn, day(p.orderedOn)],
             [t.receivedOn, p.receivedOn && day(p.receivedOn)],
@@ -232,7 +234,7 @@ export function PurchasePage() {
         owner="purchase"
         id={id}
         files={p.attachments}
-        kinds={['receipt', 'invoice', 'listing_photo', 'other']}
+        kinds={['receipt', 'invoice', 'self_issued_receipt', 'listing_photo', 'other']}
       />
       <Changes id={id} />
       {dialog && <StatusDialog purchase={p} onClose={() => setDialog(false)} />}
@@ -307,6 +309,7 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
     goods: moneyInput(p?.goodsCents ?? null),
     shipping: fee(p?.shippingCents),
     fee: fee(p?.feeCents),
+    paymentMethod: (p?.paymentMethod ?? '') as string,
     supplierVatType: (p?.supplierVatType ?? 'unknown') as string,
     supplierName: p?.supplierName ?? '',
     supplierAddress: p?.supplierAddress ?? '',
@@ -350,6 +353,7 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
         goodsCents: goods,
         shippingCents: parseCents(v.shipping) ?? 0,
         feeCents: parseCents(v.fee) ?? 0,
+        paymentMethod: (v.paymentMethod || null) as PaymentMethod | null,
         supplierVatType: v.supplierVatType as SupplierVatType,
         supplierName: v.supplierName,
         supplierAddress: v.supplierAddress,
@@ -518,6 +522,13 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
           </div>
           <MoneyField label={t.shipping} {...form.bind('shipping')} />
           <MoneyField label={t.fee} {...form.bind('fee')} />
+          <div className="sm:col-span-2">
+            <SelectField
+              label={t.paymentMethod}
+              options={{ '': t.none, ...t.paymentMethods }}
+              {...form.bind('paymentMethod')}
+            />
+          </div>
         </div>
         <p className="mt-4 flex justify-between font-semibold">
           {t.total}

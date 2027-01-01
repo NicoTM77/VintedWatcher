@@ -7,6 +7,7 @@ import {
   Outlet,
   RouterProvider,
   redirect,
+  useRouterState,
 } from '@tanstack/react-router'
 import {
   type ItemState,
@@ -27,6 +28,7 @@ import {
   Settings,
   ShoppingCart,
   Store,
+  Table2,
   TriangleAlert,
 } from 'lucide-react'
 import { StrictMode, Suspense } from 'react'
@@ -40,6 +42,7 @@ import { SettingsPage } from './pages/settings.tsx'
 import { EditItemPage, ItemPage, ItemsPage, NewItemPage } from './records/items.tsx'
 import { EditPurchasePage, NewPurchasePage, PurchasePage, PurchasesPage } from './records/purchases.tsx'
 import { EditSalePage, NewSalePage, SalePage, SalesPage } from './records/sales.tsx'
+import { TablePage } from './records/table.tsx'
 import './styles.css'
 import { LoadError, Loading } from './ui.tsx'
 
@@ -57,8 +60,10 @@ function Warnings({ http, no2fa }: { http: boolean; no2fa: boolean }) {
 
 function Shell() {
   const { t } = useI18n()
+  // The table needs all the room there is.
+  const wide = useRouterState({ select: (s) => s.location.pathname === '/table' })
   const items: {
-    to: '/' | '/purchases' | '/items' | '/sales' | '/settings'
+    to: '/' | '/purchases' | '/items' | '/sales' | '/table' | '/settings'
     label: string
     icon: LucideIcon
   }[] = [
@@ -66,10 +71,11 @@ function Shell() {
     { to: '/purchases', label: t.purchases, icon: ShoppingCart },
     { to: '/items', label: t.items, icon: Package },
     { to: '/sales', label: t.sales, icon: Store },
+    { to: '/table', label: t.table, icon: Table2 },
     { to: '/settings', label: t.settings, icon: Settings },
   ]
   return (
-    <div className="mx-auto max-w-5xl md:flex">
+    <div className={`mx-auto md:flex ${wide ? '' : 'max-w-5xl'}`}>
       <nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:flex-col md:gap-1 md:border-0 md:bg-transparent md:p-4 dark:border-stone-700 dark:bg-stone-800 md:dark:bg-transparent">
         <p className="hidden items-center gap-2 px-3 py-2 font-semibold md:mb-3 md:flex">
           <img src="/icon.svg" alt="" className="size-7" />
@@ -169,6 +175,16 @@ const routes = [
     getParentRoute: () => root,
     path: '/items',
     component: ItemsPage,
+    validateSearch: (s: Search): ItemFilters => ({
+      q: text(s.q),
+      state: oneOf(itemStates, s.state),
+      scope: oneOf(scopes, s.scope),
+    }),
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/table',
+    component: TablePage,
     validateSearch: (s: Search): ItemFilters => ({
       q: text(s.q),
       state: oneOf(itemStates, s.state),

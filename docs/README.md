@@ -67,7 +67,8 @@ To be confirmed with a tax adviser, because the answers change the figures:
 | 1 | Repository skeleton, CI, `:dev` image for both platforms, login with second factor and login history |
 | 2 | Purchases, items, sales, statuses, private marking, file upload |
 | 2.1 | Buying and selling price side by side, reminders to offer an item, linking purchases and sales by hand |
-| 2.2 | Dashboard. The requirements are collected with the user after testing milestone 2 and then added to [01-requirements.md](01-requirements.md#screens) |
+| 2.2 | Table with all purchase and sale details per item, payment method, Eigenbeleg as a kind of file |
+| 2.3 | Dashboard. The requirements are collected with the user after testing milestone 2 and then added to [01-requirements.md](01-requirements.md#screens) |
 | 3 | Link import and sharing from the iPhone |
 | 4 | Import of Vinted files and workbooks with bulk review |
 | 5 | Ledger, VAT and margin scheme, reports, exports, year lock, self-issued receipts |

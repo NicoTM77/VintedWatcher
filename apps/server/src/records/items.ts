@@ -96,7 +96,8 @@ export async function listItems(
 ): Promise<Page<ItemRow, ItemState>> {
   const filter = and(
     query.q
-      ? sql`concat_ws(' ', ${item.number}, ${item.title}, ${item.brand}, ${item.size}, ${item.category}) ilike ${contains(query.q)}`
+      ? sql`concat_ws(' ', ${item.number}, ${item.title}, ${item.brand}, ${item.size}, ${item.category},
+          ${purchase.supplierName}, ${purchase.supplierUsername}, ${purchase.externalId}) ilike ${contains(query.q)}`
       : undefined,
     query.scope ? eq(item.scope, query.scope) : undefined,
     query.available ? sql`${state} in ('stock', 'incoming') and ${sale.id} is null` : undefined,

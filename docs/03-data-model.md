@@ -29,6 +29,7 @@ erDiagram
 | `supplier_vat_type` | `private`, `small_business`, `margin_scheme`, `vat_invoice`, `unknown` |
 | `supplier_name`, `supplier_address`, `supplier_username` | Name and address are needed for the goods received record |
 | `goods_cents`, `shipping_cents`, `fee_cents` | Fee is buyer protection, for example. An empty `goods_cents` means the price is not known yet |
+| `payment_method` | `balance` (money on the platform), `paypal`, `card`, `mobile_pay`, `klarna`, `bank_transfer`, `cash`, `other`. Empty if unknown |
 | `refund_cents`, `refund_on`, `ended_on` | Money returned by the seller, and the day of a cancellation or return |
 | `original_currency`, `original_amount_cents` | Only for purchases not made in euros |
 | `notes` | Free text |

@@ -472,6 +472,7 @@ function useDescribe() {
     feeCents: t.fee,
     costCents: t.cost,
     noPurchase: t.noPurchase,
+    paymentMethod: t.paymentMethod,
     askingCents: t.asking,
     priceCents: t.price,
     shippingChargedCents: t.shippingCharged,
@@ -502,6 +503,7 @@ function useDescribe() {
     if (field === 'supplierVatType') return t.vatTypes
     if (field === 'carrier') return t.carriers
     if (field === 'noPurchase') return t.noPurchaseReasons
+    if (field === 'paymentMethod') return t.paymentMethods
     if (field === 'kind') return t.kinds
     return undefined
   }

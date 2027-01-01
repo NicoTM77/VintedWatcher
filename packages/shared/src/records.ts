@@ -15,6 +15,21 @@ export const supplierVatTypes = [
   'margin_scheme',
   'vat_invoice',
 ] as const
+/** `balance` is money that was already on the platform, for example from own sales. */
+export const paymentMethods = [
+  'balance',
+  'paypal',
+  'card',
+  'mobile_pay',
+  'klarna',
+  'bank_transfer',
+  'cash',
+  'other',
+] as const
+/** Files that prove a purchase. */
+export const purchaseProofs: readonly AttachmentKind[] = ['receipt', 'invoice', 'self_issued_receipt']
+/** Files that prove a sale. */
+export const saleProofs: readonly AttachmentKind[] = ['receipt', 'invoice', 'dropoff_receipt']
 export const platforms = ['vinted', 'ebay', 'other'] as const
 export const saleStatuses = [
   'draft',
@@ -35,6 +50,7 @@ export const itemStates = ['incoming', 'stock', 'offered', 'sold', 'lost', 'gone
 export const attachmentKinds = [
   'receipt',
   'invoice',
+  'self_issued_receipt',
   'shipping_label',
   'dropoff_receipt',
   'listing_photo',
@@ -48,6 +64,7 @@ export type Scope = (typeof scopes)[number]
 export type PurchaseSource = (typeof purchaseSources)[number]
 export type PurchaseStatus = (typeof purchaseStatuses)[number]
 export type SupplierVatType = (typeof supplierVatTypes)[number]
+export type PaymentMethod = (typeof paymentMethods)[number]
 export type Platform = (typeof platforms)[number]
 export type SaleStatus = (typeof saleStatuses)[number]
 export type NoPurchase = (typeof noPurchaseReasons)[number]
@@ -120,6 +137,7 @@ const purchaseFields = z.object({
   supplierName: text(200),
   supplierAddress: text(500),
   supplierUsername: text(100),
+  paymentMethod: z.enum(paymentMethods).nullable().default(null),
   goodsCents: amount,
   shippingCents: cents.default(0),
   feeCents: cents.default(0),
@@ -377,6 +395,7 @@ export interface PurchaseDetail extends PurchaseRow {
   supplierName: string | null
   supplierAddress: string | null
   supplierUsername: string | null
+  paymentMethod: PaymentMethod | null
   goodsCents: number | null
   shippingCents: number
   feeCents: number
@@ -388,6 +407,42 @@ export interface PurchaseDetail extends PurchaseRow {
   items: ItemRow[]
   attachments: Attachment[]
 }
+
+/** One item with everything about its purchase and its current sale. */
+export interface TableRow {
+  id: string
+  item: ItemRow & { description: string | null }
+  /** Amounts are the share of this item. Over all items of a purchase they add up exactly. */
+  purchase:
+    | (Pick<
+        PurchaseDetail,
+        | 'id'
+        | 'status'
+        | 'source'
+        | 'orderedOn'
+        | 'receivedOn'
+        | 'supplierName'
+        | 'supplierAddress'
+        | 'supplierUsername'
+        | 'supplierVatType'
+        | 'externalId'
+        | 'paymentMethod'
+        | 'missing'
+      > & {
+        goodsCents: number | null
+        shippingCents: number | null
+        feeCents: number | null
+        refundCents: number | null
+        files: ProofFile[]
+      })
+    | null
+  sale:
+    | (Pick<SaleDetail, 'id' | 'status' | 'soldOn' | 'priceCents' | 'missingPurchase' | 'hasLabel'> & {
+        files: ProofFile[]
+      })
+    | null
+}
+export type ProofFile = Pick<Attachment, 'id' | 'kind' | 'name'>
 
 export interface SaleRow {
   id: string

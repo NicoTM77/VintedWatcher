@@ -1,5 +1,23 @@
 export const MAX_CENTS = 99_999_999
 
+/**
+ * Splits an amount in proportion to weights. Each share is the difference of two rounded running
+ * totals, so the shares add up exactly. The database view `item_trade` uses the same rule.
+ */
+export function splitByWeight(amount: number, weights: number[]): number[] {
+  const all = weights.reduce((sum, w) => sum + w, 0)
+  if (all === 0) return weights.map((_, i) => (i === 0 ? amount : 0))
+  let running = 0
+  let given = 0
+  return weights.map((weight) => {
+    running += weight
+    const until = Math.round((amount * running) / all)
+    const share = until - given
+    given = until
+    return share
+  })
+}
+
 /** Reads amounts as people type them: "12", "12,5", "1.234,50" or "12.50". Returns null if unclear. */
 export function parseCents(text: string): number | null {
   const value = text.replace(/[\s€]/g, '')

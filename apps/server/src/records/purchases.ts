@@ -60,7 +60,7 @@ const isBusiness = sql`exists (select 1 from ${item} i where i.purchase_id = ${c
 const needsProof = sql`(${col.status} not in ('cancelled', 'returned')
   and ${col.source} <> 'private_stock' and ${isBusiness})`
 const noReceipt = sql<boolean>`(${needsProof} and not exists (select 1 from ${attachment} a
-  where a.purchase_id = ${col.id} and a.voided_at is null and a.kind in ('receipt', 'invoice')))`
+  where a.purchase_id = ${col.id} and a.voided_at is null and a.kind in ('receipt', 'invoice', 'self_issued_receipt')))`
 const noSupplier = sql<boolean>`(${needsProof}
   and (${col.supplierName} is null or ${col.supplierAddress} is null))`
 const noPrice = sql<boolean>`(${col.goodsCents} is null and ${col.status} not in ('cancelled', 'returned')
@@ -142,6 +142,17 @@ export async function listPurchases(
       .groupBy(purchase.status),
   ])
   return { rows: rows.map(toRow), ...totals(groups, query.status) }
+}
+
+/** Several purchases with all their fields, for the table. */
+export async function purchasesById(db: Db, ids: string[]) {
+  if (ids.length === 0) return []
+  const [rows, full] = await Promise.all([
+    db.select(rowFields).from(purchase).where(inArray(purchase.id, ids)),
+    db.select().from(purchase).where(inArray(purchase.id, ids)),
+  ])
+  const missing = new Map(rows.map((row) => [row.id, toRow(row).missing]))
+  return full.map((p) => ({ ...p, missing: missing.get(p.id) ?? [] }))
 }
 
 export async function getPurchase(db: Db, id: string): Promise<PurchaseDetail> {

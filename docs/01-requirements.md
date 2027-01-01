@@ -108,14 +108,24 @@ Real files never belong in the repository. Tests use invented data.
 
 | Screen | Purpose |
 | --- | --- |
-| Dashboard | Parcels to send, missing receipts, year totals, turnover limit. Further wishes follow in milestone 2.2 |
+| Dashboard | Parcels to send, missing receipts, year totals, turnover limit. Further wishes follow in milestone 2.3 |
 | Add | Link field, manual entry, camera |
 | Items | Stock list with search and filters |
 | Purchases, Sales | Lists by status, detail page with files and history |
+| Table | One row per item with everything about its purchase and sale, see below |
 | Import | Upload, review and confirm files |
 | Ledger | All money movements, including other expenses such as packaging |
 | Reports | Year selection, reports, downloads, year lock |
 | Settings | Business details, selling accounts, VAT status, turnover limits, login methods |
+
+The table has these columns, in this order:
+
+- Item number, which identifies the row and stays visible while scrolling.
+- Purchase: date, arrival, origin, name, address and account name of the seller, kind of seller, item description, order or transaction number, receipts, payment method, price of the goods, shipping, buyer protection. Amounts of a bundle are the share of the item.
+- Sale: date, receipts, sale price. Only the current sale is shown. After a return the cells are empty until the item is sold again.
+- Statuses and notes such as "Beleg fehlt".
+
+Receipts open in a new tab. Files marked as wrong are left out.
 
 ## Interface rules
 

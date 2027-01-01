@@ -331,8 +331,8 @@ const kindsFor = (status: SaleStatus): AttachmentKind[] =>
   status === 'draft'
     ? ['listing_photo', 'receipt', 'other']
     : status === 'offered' || status === 'send_pending'
-      ? ['shipping_label', 'dropoff_receipt', 'receipt', 'listing_photo', 'other']
-      : ['dropoff_receipt', 'shipping_label', 'receipt', 'listing_photo', 'other']
+      ? ['shipping_label', 'dropoff_receipt', 'receipt', 'invoice', 'listing_photo', 'other']
+      : ['dropoff_receipt', 'shipping_label', 'receipt', 'invoice', 'listing_photo', 'other']
 
 export function SalePage() {
   const { t, money, day } = useI18n()

@@ -51,6 +51,7 @@ import {
   setSaleStatus,
   updateSale,
 } from './sales.ts'
+import { listTable } from './table.ts'
 
 interface Deps {
   db: Db
@@ -129,6 +130,7 @@ export async function registerRecords(app: FastifyInstance, { db, files, require
       })
 
       api.get('/items', (req) => listItems(db, parse(itemQuerySchema, req.query)))
+      api.get('/table', (req) => listTable(db, parse(itemQuerySchema, req.query)))
       api.get('/items/:id', (req) => getItem(db, idOf(req)))
       api.post('/items', async (req, reply) => {
         const input = parse(itemCreateSchema, req.body)

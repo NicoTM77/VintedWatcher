@@ -96,6 +96,24 @@ export async function listSales(
   return { rows, ...totals(groups, query.status) }
 }
 
+/** The sales that these items are part of now, for the table. */
+export async function salesOfItems(db: Db, itemIds: string[]) {
+  if (itemIds.length === 0) return []
+  return db
+    .select({
+      itemId: saleItem.itemId,
+      id: sale.id,
+      status: sale.status,
+      soldOn: sale.soldOn,
+      priceCents: saleItem.priceCents,
+      missingPurchase,
+      hasLabel: rowFields.hasLabel,
+    })
+    .from(saleItem)
+    .innerJoin(sale, eq(sale.id, saleItem.saleId))
+    .where(and(inArray(saleItem.itemId, itemIds), eq(saleItem.active, true)))
+}
+
 export async function getSale(db: Db, id: string): Promise<SaleDetail> {
   const [[row], [full], parts, attachments] = await Promise.all([
     db
