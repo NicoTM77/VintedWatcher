@@ -1,6 +1,8 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
+import { de as deRecords, en as enRecords } from './i18n-records.ts'
 
 const en = {
+  ...enRecords,
   overview: 'Overview',
   settings: 'Settings',
   signOut: 'Sign out',
@@ -65,9 +67,6 @@ const en = {
   copy: 'Copy',
   copied: 'Copied',
 
-  hello: 'Your account is ready',
-  emptyText:
-    'Purchases and sales come with the next version. Until then you can manage your login under Settings.',
   noticeDevice: 'Login from a new device',
   noticeFailed: (n: number) => `${n} failed login attempts since your last check`,
   noticeHint: 'If this was not you, change your password and end all other sessions.',
@@ -112,6 +111,7 @@ const en = {
     session_ended: 'Session ended',
   },
   errors: {
+    ...enRecords.recordErrors,
     OFFLINE: 'No connection to the server.',
     INVALID_EMAIL_OR_PASSWORD: 'Email or password is wrong.',
     INVALID_PASSWORD: 'The password is wrong.',
@@ -133,6 +133,7 @@ const en = {
 type Texts = typeof en
 
 const de: Texts = {
+  ...deRecords,
   overview: 'Übersicht',
   settings: 'Einstellungen',
   signOut: 'Abmelden',
@@ -199,9 +200,6 @@ const de: Texts = {
   copy: 'Kopieren',
   copied: 'Kopiert',
 
-  hello: 'Dein Konto ist bereit',
-  emptyText:
-    'Einkäufe und Verkäufe kommen mit der nächsten Version. Bis dahin kannst du unter Einstellungen deine Anmeldung verwalten.',
   noticeDevice: 'Anmeldung von einem neuen Gerät',
   noticeFailed: (n) => `${n} fehlgeschlagene Anmeldungen seit deiner letzten Prüfung`,
   noticeHint: 'Wenn du das nicht warst, ändere dein Passwort und beende alle anderen Sitzungen.',
@@ -247,6 +245,7 @@ const de: Texts = {
     session_ended: 'Sitzung beendet',
   },
   errors: {
+    ...deRecords.recordErrors,
     OFFLINE: 'Keine Verbindung zum Server.',
     INVALID_EMAIL_OR_PASSWORD: 'E-Mail oder Passwort ist falsch.',
     INVALID_PASSWORD: 'Das Passwort ist falsch.',
@@ -275,6 +274,11 @@ interface I18n {
   language: Language
   setLanguage: (language: Language) => void
   dateTime: (iso: string) => string
+  /** A plain day such as 2027-01-31. */
+  day: (date: string) => string
+  money: (cents: number) => string
+  /** An amount the way it is typed into a field. */
+  moneyInput: (cents: number | null) => string
 }
 const Context = createContext<I18n | null>(null)
 
@@ -286,15 +290,19 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     document.documentElement.lang = language
     localStorage.setItem('language', language)
   }, [language])
-  const format = new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : 'en-GB', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  })
+  const locale = language === 'de' ? 'de-DE' : 'en-GB'
+  const format = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  const dayFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
+  const moneyFormat = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' })
   const value = {
     t: languages[language],
     language,
     setLanguage,
     dateTime: (iso: string) => format.format(new Date(iso)),
+    day: (date: string) => dayFormat.format(new Date(date)),
+    money: (cents: number) => moneyFormat.format(cents / 100),
+    moneyInput: (cents: number | null) =>
+      cents === null ? '' : (cents / 100).toFixed(2).replace('.', language === 'de' ? ',' : '.'),
   }
   return <Context value={value}>{children}</Context>
 }

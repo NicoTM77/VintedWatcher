@@ -1,6 +1,6 @@
 # Real user data, never commit
 /private/
-/data/
+data/
 /backup/
 *.xlsx
 *.xls

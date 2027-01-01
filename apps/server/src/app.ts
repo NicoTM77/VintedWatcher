@@ -10,6 +10,9 @@ import { registerAuth } from './auth/routes.ts'
 import { accountExists } from './auth/setup-code.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db/index.ts'
+import { Problem } from './problem.ts'
+import { openFileStore } from './records/files.ts'
+import { registerRecords } from './records/routes.ts'
 
 export const VERSION = process.env.APP_VERSION || 'development'
 
@@ -51,6 +54,7 @@ export async function buildApp(config: Config, db: Db) {
   })
 
   app.setErrorHandler((error: Error & { statusCode?: number }, req, reply) => {
+    if (error instanceof Problem) return reply.code(error.statusCode).send({ code: error.code })
     const status = error.statusCode ?? 500
     if (status < 500) return reply.code(status).send({ code: 'INVALID_REQUEST' })
     req.log.error({ err: error, method: req.method, path: req.url.split('?')[0] }, 'request failed')
@@ -76,7 +80,13 @@ export async function buildApp(config: Config, db: Db) {
     }
   })
 
-  registerAuth(app, { config, db, auth: createAuth(config, db), limiter: new LoginLimiter() })
+  const { requireFull } = registerAuth(app, {
+    config,
+    db,
+    auth: createAuth(config, db),
+    limiter: new LoginLimiter(),
+  })
+  await registerRecords(app, { db, files: await openFileStore(config.dataDir), requireFull })
 
   const webDir = config.webDir
   if (webDir && existsSync(webDir)) {

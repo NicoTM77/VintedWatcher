@@ -8,7 +8,27 @@ import {
   RouterProvider,
   redirect,
 } from '@tanstack/react-router'
-import { LayoutDashboard, type LucideIcon, Settings, TriangleAlert } from 'lucide-react'
+import {
+  type ItemState,
+  itemStates,
+  type PurchaseGap,
+  type PurchaseStatus,
+  purchaseGaps,
+  purchaseStatuses,
+  type SaleStatus,
+  type Scope,
+  saleStatuses,
+  scopes,
+} from '@vw/shared'
+import {
+  LayoutDashboard,
+  type LucideIcon,
+  Package,
+  Settings,
+  ShoppingCart,
+  Store,
+  TriangleAlert,
+} from 'lucide-react'
 import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ApiError, queries } from './api.ts'
@@ -17,6 +37,9 @@ import { LoginPage, PasskeyRequiredPage, SetupPage } from './pages/login.tsx'
 import { OverviewPage } from './pages/overview.tsx'
 import { EnrollPage } from './pages/second-factor.tsx'
 import { SettingsPage } from './pages/settings.tsx'
+import { EditItemPage, ItemPage, ItemsPage, NewItemPage } from './records/items.tsx'
+import { EditPurchasePage, NewPurchasePage, PurchasePage, PurchasesPage } from './records/purchases.tsx'
+import { EditSalePage, NewSalePage, SalePage, SalesPage } from './records/sales.tsx'
 import './styles.css'
 import { LoadError, Loading } from './ui.tsx'
 
@@ -34,8 +57,15 @@ function Warnings({ http, no2fa }: { http: boolean; no2fa: boolean }) {
 
 function Shell() {
   const { t } = useI18n()
-  const items: { to: '/' | '/settings'; label: string; icon: LucideIcon }[] = [
+  const items: {
+    to: '/' | '/purchases' | '/items' | '/sales' | '/settings'
+    label: string
+    icon: LucideIcon
+  }[] = [
     { to: '/', label: t.overview, icon: LayoutDashboard },
+    { to: '/purchases', label: t.purchases, icon: ShoppingCart },
+    { to: '/items', label: t.items, icon: Package },
+    { to: '/sales', label: t.sales, icon: Store },
     { to: '/settings', label: t.settings, icon: Settings },
   ]
   return (
@@ -57,7 +87,7 @@ function Shell() {
               className:
                 'text-stone-600 md:hover:bg-stone-100 dark:text-stone-300 md:dark:hover:bg-stone-800',
             }}
-            className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-medium md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:px-3 md:text-base"
+            className="flex min-h-14 flex-auto flex-col items-center justify-center gap-0.5 rounded-lg text-[0.6875rem] font-medium md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:px-3 md:text-base"
           >
             <Icon size={20} aria-hidden />
             {label}
@@ -72,6 +102,14 @@ function Shell() {
     </div>
   )
 }
+
+type PurchaseFilters = {
+  q?: string | undefined
+  status?: PurchaseStatus | undefined
+  missing?: PurchaseGap | undefined
+}
+type ItemFilters = { q?: string | undefined; state?: ItemState | undefined; scope?: Scope | undefined }
+type SaleFilters = { q?: string | undefined; status?: SaleStatus | undefined; scope?: Scope | undefined }
 
 /** Shows the app only to a complete login. The server enforces the same rules on its own. */
 function Gate() {
@@ -101,7 +139,58 @@ const root = createRootRoute({
   notFoundComponent: () => null,
   errorComponent: ({ error, reset }) => <LoadError error={error} retry={reset} />,
 })
+
+/** Takes known filters from the address and ignores everything else. */
+const oneOf = <T extends string>(values: readonly T[], value: unknown) => values.find((v) => v === value)
+const text = (value: unknown) =>
+  typeof value === 'string' || typeof value === 'number' ? String(value) : undefined
+type Search = Record<string, unknown>
+
 const routes = [
+  createRoute({
+    getParentRoute: () => root,
+    path: '/purchases',
+    component: PurchasesPage,
+    validateSearch: (s: Search): PurchaseFilters => ({
+      q: text(s.q),
+      status: oneOf(purchaseStatuses, s.status),
+      missing: oneOf(purchaseGaps, s.missing),
+    }),
+  }),
+  createRoute({ getParentRoute: () => root, path: '/purchases/new', component: NewPurchasePage }),
+  createRoute({ getParentRoute: () => root, path: '/purchases/$id', component: PurchasePage }),
+  createRoute({ getParentRoute: () => root, path: '/purchases/$id/edit', component: EditPurchasePage }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/items',
+    component: ItemsPage,
+    validateSearch: (s: Search): ItemFilters => ({
+      q: text(s.q),
+      state: oneOf(itemStates, s.state),
+      scope: oneOf(scopes, s.scope),
+    }),
+  }),
+  createRoute({ getParentRoute: () => root, path: '/items/new', component: NewItemPage }),
+  createRoute({ getParentRoute: () => root, path: '/items/$id', component: ItemPage }),
+  createRoute({ getParentRoute: () => root, path: '/items/$id/edit', component: EditItemPage }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/sales',
+    component: SalesPage,
+    validateSearch: (s: Search): SaleFilters => ({
+      q: text(s.q),
+      status: oneOf(saleStatuses, s.status),
+      scope: oneOf(scopes, s.scope),
+    }),
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/sales/new',
+    component: NewSalePage,
+    validateSearch: (s: Search): { item?: string | undefined } => ({ item: text(s.item) }),
+  }),
+  createRoute({ getParentRoute: () => root, path: '/sales/$id', component: SalePage }),
+  createRoute({ getParentRoute: () => root, path: '/sales/$id/edit', component: EditSalePage }),
   createRoute({ getParentRoute: () => root, path: '/', component: OverviewPage }),
   createRoute({ getParentRoute: () => root, path: '/settings', component: SettingsPage }),
   createRoute({

@@ -42,16 +42,16 @@ After the first publish, the package visibility must be checked in GitHub and se
 
 ## Docker image
 
-- Multi-stage build. The server is bundled into one file, so the final image needs only the Node.js runtime, the server and the compiled frontend. Later milestones add sharp, the PostgreSQL 18 client tools for backups and Poppler for reading PDFs.
+- Multi-stage build. The server is bundled into one file, so the final image needs only the Node.js runtime, the server, the compiled frontend and sharp for previews. Later milestones add the PostgreSQL 18 client tools for backups and Poppler for reading PDFs.
 - Based on Node.js 26 Alpine. Milestone 1 confirmed that sharp works there on both platforms.
 - Runs as a non-root user, listens on port 3000 and provides `/healthz`.
 - Database migrations run at startup, before the server accepts requests.
 
 ## Deployment
 
-The repository contains a [compose.yaml](../compose.yaml) with the app and PostgreSQL. Both containers are limited to 256 MB, and the app's file system is read-only. Later milestones add:
+The repository contains a [compose.yaml](../compose.yaml) with the app and PostgreSQL. Both containers are limited to 256 MB, and the app's file system is read-only except for the volume `files`, which holds uploads under `/data`. Later milestones add:
 
-- Volumes for uploaded files (`/data`) and backups (`/backup`)
+- A volume for backups (`/backup`)
 - `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET`
 
 Secrets live in an `.env` file that Git ignores. The repository contains only `.env.example`. The database has no public port.

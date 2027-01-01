@@ -18,6 +18,7 @@ const schema = z.object({
   TRUSTED_PROXIES: z.string().default(''),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'silent']).default('info'),
   WEB_DIR: z.string().optional(),
+  DATA_DIR: z.string().default('data'),
   MIGRATIONS_DIR: z.string().optional(),
   LOGIN_HISTORY_DAYS: z.coerce.number().int().min(1).default(365),
 })
@@ -36,6 +37,7 @@ export interface Config {
   trustedProxies: string[]
   logLevel: string
   webDir: string | undefined
+  dataDir: string
   migrationsDir: string | undefined
   loginHistoryDays: number
 }
@@ -73,6 +75,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       .filter(Boolean),
     logLevel: e.LOG_LEVEL,
     webDir: e.WEB_DIR ? resolve(e.WEB_DIR) : undefined,
+    dataDir: resolve(e.DATA_DIR),
     migrationsDir: e.MIGRATIONS_DIR || undefined,
     loginHistoryDays: e.LOGIN_HISTORY_DAYS,
   }

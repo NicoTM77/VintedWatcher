@@ -1,6 +1,40 @@
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
-import { queryOptions } from '@tanstack/react-query'
-import type { AppStatus, AuthEvent, LoginNotices, Me, SessionInfo } from '@vw/shared'
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
+import {
+  type AppStatus,
+  type AttachmentKind,
+  type AttachmentOwner,
+  type AuditEntry,
+  type AuthEvent,
+  type ItemDetail,
+  type ItemInput,
+  type ItemRow,
+  type ItemState,
+  type ItemUpdate,
+  type LoginNotices,
+  MAX_FILE_BYTES,
+  type Me,
+  type Overview,
+  type Page,
+  type PurchaseCreate,
+  type PurchaseDetail,
+  type PurchaseRow,
+  type PurchaseStatus,
+  type PurchaseStatusInput,
+  type PurchaseUpdate,
+  type SaleBulk,
+  type SaleCreate,
+  type SaleDetail,
+  type SaleRow,
+  type SaleStatus,
+  type SaleStatusInput,
+  type SalesAccount,
+  type SalesAccountInput,
+  type SaleUpdate,
+  type ScopeChange,
+  type SessionInfo,
+  type UploadResult,
+} from '@vw/shared'
 
 export class ApiError extends Error {
   readonly status: number
@@ -14,15 +48,10 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, url: string, body?: object): Promise<T> {
+async function send<T>(url: string, init: RequestInit): Promise<T> {
   let res: Response
   try {
-    res = await fetch(url, {
-      method,
-      ...(method === 'GET'
-        ? {}
-        : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }),
-    })
+    res = await fetch(url, init)
   } catch {
     throw new ApiError(0, 'OFFLINE')
   }
@@ -30,8 +59,38 @@ async function request<T>(method: string, url: string, body?: object): Promise<T
   if (!res.ok) throw new ApiError(res.status, data?.code ?? 'INTERNAL_ERROR', data?.retryAfter)
   return data as T
 }
+const request = <T>(method: string, url: string, body?: object) =>
+  send<T>(url, {
+    method,
+    ...(method === 'GET'
+      ? {}
+      : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }),
+  })
 const get = <T>(url: string) => request<T>('GET', url)
 const post = <T = unknown>(url: string, body?: object) => request<T>('POST', url, body)
+
+/** Filters of a list. Empty ones are left out of the address. */
+export type Filters = Record<string, string | undefined>
+const withQuery = (path: string, params: Filters) => {
+  const entries = Object.entries(params).filter((e): e is [string, string] => Boolean(e[1]))
+  return entries.length > 0 ? `${path}?${new URLSearchParams(entries)}` : path
+}
+const PAGE = 50
+const list = <T, S extends string>(path: string, filters: Filters) =>
+  infiniteQueryOptions({
+    queryKey: ['list', path, filters],
+    queryFn: ({ pageParam }) =>
+      get<Page<T, S>>(
+        withQuery(`/api/v1/${path}`, { ...filters, limit: String(PAGE), offset: String(pageParam) }),
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, page) => n + page.rows.length, 0)
+      return loaded < last.total && last.rows.length > 0 ? loaded : undefined
+    },
+    // The old list stays visible while typing a search.
+    placeholderData: (previous) => previous,
+  })
 
 export interface PasskeyInfo {
   id: string
@@ -51,6 +110,33 @@ export const queries = {
   }),
   notices: queryOptions({ queryKey: ['notices'], queryFn: () => get<LoginNotices>('/api/v1/login-notices') }),
   sessions: queryOptions({ queryKey: ['sessions'], queryFn: () => get<SessionInfo[]>('/api/v1/sessions') }),
+  overview: queryOptions({ queryKey: ['overview'], queryFn: () => get<Overview>('/api/v1/overview') }),
+  accounts: queryOptions({
+    queryKey: ['accounts'],
+    queryFn: () => get<SalesAccount[]>('/api/v1/sales-accounts'),
+  }),
+  purchases: (filters: Filters) => list<PurchaseRow, PurchaseStatus>('purchases', filters),
+  items: (filters: Filters) => list<ItemRow, ItemState>('items', filters),
+  sales: (filters: Filters) => list<SaleRow, SaleStatus>('sales', filters),
+  /** What can be offered, for choosing items in a sale. */
+  stock: (q: string, scope: string | undefined) =>
+    queryOptions({
+      queryKey: ['stock', q, scope],
+      queryFn: () =>
+        get<Page<ItemRow, ItemState>>(withQuery('/api/v1/items', { q, scope, available: '1', limit: '30' })),
+      placeholderData: (previous) => previous,
+    }),
+  purchase: (id: string) =>
+    queryOptions({
+      queryKey: ['purchase', id],
+      queryFn: () => get<PurchaseDetail>(`/api/v1/purchases/${id}`),
+    }),
+  item: (id: string) =>
+    queryOptions({ queryKey: ['item', id], queryFn: () => get<ItemDetail>(`/api/v1/items/${id}`) }),
+  sale: (id: string) =>
+    queryOptions({ queryKey: ['sale', id], queryFn: () => get<SaleDetail>(`/api/v1/sales/${id}`) }),
+  changes: (id: string) =>
+    queryOptions({ queryKey: ['changes', id], queryFn: () => get<AuditEntry[]>(`/api/v1/history/${id}`) }),
   passkeys: queryOptions({
     queryKey: ['passkeys'],
     queryFn: () => get<PasskeyInfo[]>('/api/auth/passkey/list-user-passkeys'),
@@ -77,6 +163,35 @@ export const api = {
   deletePasskey: (id: string) => post('/api/auth/passkey/delete-passkey', { id }),
   endSession: (id: string) => request('DELETE', `/api/v1/sessions/${encodeURIComponent(id)}`),
   acknowledge: () => post('/api/v1/login-notices/acknowledge'),
+
+  createAccount: (input: SalesAccountInput) => post('/api/v1/sales-accounts', input),
+  updateAccount: (id: string, input: SalesAccountInput) =>
+    request('PUT', `/api/v1/sales-accounts/${id}`, input),
+  createPurchase: (input: PurchaseCreate) => post<{ id: string }>('/api/v1/purchases', input),
+  updatePurchase: (id: string, input: PurchaseUpdate) => request('PUT', `/api/v1/purchases/${id}`, input),
+  setPurchaseStatus: (id: string, input: PurchaseStatusInput) =>
+    post(`/api/v1/purchases/${id}/status`, input),
+  createItem: (input: ItemInput) => post<{ id: string }>('/api/v1/items', input),
+  updateItem: (id: string, input: ItemUpdate) => request('PUT', `/api/v1/items/${id}`, input),
+  createSale: (input: SaleCreate) => post<{ id: string }>('/api/v1/sales', input),
+  updateSale: (id: string, input: SaleUpdate) => request('PUT', `/api/v1/sales/${id}`, input),
+  setSaleStatus: (id: string, input: SaleStatusInput) => post(`/api/v1/sales/${id}/status`, input),
+  advanceSales: (input: SaleBulk) => post('/api/v1/sales/status', input),
+  changeScope: (owner: 'items' | 'sales', id: string, input: ScopeChange) =>
+    post(`/api/v1/${owner}/${id}/scope`, input),
+  voidFile: (id: string, reason: string) => post(`/api/v1/attachments/${id}/void`, { reason }),
+  async upload(owner: AttachmentOwner, id: string, kind: AttachmentKind, file: File) {
+    // Checked here as well, so that a large file is not sent for nothing.
+    if (file.size > MAX_FILE_BYTES) throw new ApiError(413, 'FILE_TOO_LARGE')
+    return send<UploadResult>(withQuery('/api/v1/attachments', { owner, id, kind }), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/octet-stream',
+        'x-file-name': encodeURIComponent(file.name.toWellFormed()),
+      },
+      body: file,
+    })
+  },
 
   async signInWithPasskey() {
     const optionsJSON = await get<Parameters<typeof startAuthentication>[0]['optionsJSON']>(

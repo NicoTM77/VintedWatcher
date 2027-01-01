@@ -48,12 +48,13 @@ docs              This specification
 - Originals are stored byte for byte and never modified. Thumbnails are separate files and can be regenerated.
 - The path uses a generated ID, never the uploaded file name: `/data/files/originals/2027/01/<uuid>.jpg`.
 - The database stores path, original name, type, size and SHA-256 checksum. The checksum reveals duplicates and damaged files.
-- Accepted types for attachments: JPEG, PNG, WebP and PDF, up to 20 MB. Imports have their [own limits](07-vinted-file-import.md#limits-and-safety). The type is determined from the content. HEIC from iPhones needs a test, because iOS may convert it during upload.
+- Accepted types for attachments: JPEG, PNG, WebP and PDF, up to 20 MB. Imports have their [own limits](07-vinted-file-import.md#limits-and-safety). The type is determined from the content. HEIC is refused with an explanation. The file field asks for JPEG, so that iOS can convert photos itself. This still needs a test on a real iPhone.
 - Files are only delivered to a logged-in user, through the API.
+- Images above 60 megapixels get no preview, or above 20 megapixels if their format must be decoded completely (PNG, WebP, progressive JPEG). The original is stored in any case.
 
 ## RAM budget
 
-These are targets, not measurements. They are measured in milestone 6 on both platforms.
+These are targets, not measurements. They are measured in milestone 6 on both platforms. A first test with photos of up to 48 megapixels, twelve of them at once, stayed within the 256 MB limit.
 
 | Part | Idle | Container limit |
 | --- | --- | --- |

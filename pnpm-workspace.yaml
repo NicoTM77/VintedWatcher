@@ -2,6 +2,7 @@ packages:
   - apps/*
   - packages/*
 
-# Install scripts stay blocked. esbuild ships its binary as a package and works without its script.
+# Install scripts stay blocked. Both ship their binaries as packages and work without a script.
 allowBuilds:
   esbuild: false
+  sharp: false

@@ -2,7 +2,7 @@
 
 Self-hosted web app that records purchases and sales on Vinted, eBay and elsewhere for German tax purposes. One account, your own server, no connection to your Vinted account.
 
-**Status:** early development. The login is finished, recording purchases and sales is not. Do not use it for real bookkeeping yet. The plan is in [docs](docs/README.md).
+**Status:** early development. Purchases, items, sales and files can be recorded. Link import, tax reports and the built-in backup are still missing, so do not use it for real bookkeeping yet. The plan is in [docs](docs/README.md).
 
 ## Run it
 
@@ -21,9 +21,19 @@ You need Docker with Compose.
 
 The images support AMD64 and ARM64. `dev` is the current development version. `latest` and fixed versions follow with the first release.
 
+### Update
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+- Uploaded files are stored in the volume `files`. If your `compose.yaml` is from version 0.1, download it again, because the app does not start without this volume.
+- There is no automatic backup yet. The database (`db`) and the files (`files`) belong together.
+
 ### Behind a reverse proxy
 
 - Set `PUBLIC_URL` to the `https://` address and forward it to `127.0.0.1:3000`.
+- The proxy must allow uploads of 20 MB, for example `client_max_body_size 20m` in nginx.
 - The proxy must pass on `X-Forwarded-For`. Set `TRUSTED_PROXIES` to the address the app sees the proxy under, otherwise the login history shows the proxy and all visitors share one limit for failed logins.
 - A passkey belongs to one domain. After a change of domain, sign in with the authenticator app or reset the login.
 

@@ -285,4 +285,6 @@ export function registerAuth(app: FastifyInstance, { config, db, auth, limiter }
     await acknowledgeNotices(db)
     return { ok: true }
   })
+
+  return { requireFull }
 }

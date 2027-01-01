@@ -1,7 +1,4 @@
-import { z } from 'zod'
-
-// Without this, Zod tries to generate code at runtime, which the content security policy blocks.
-z.config({ jitless: true })
+import { z } from './zod.ts'
 
 export const PASSWORD_MIN_LENGTH = 12
 export const PASSWORD_MAX_LENGTH = 128
@@ -80,3 +77,6 @@ export interface LoginNotices {
   newDevices: AuthEvent[]
   failedAttempts: number
 }
+
+export * from './money.ts'
+export * from './records.ts'

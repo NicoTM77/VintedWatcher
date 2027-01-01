@@ -14,6 +14,8 @@ services:
       REQUIRE_2FA: ${REQUIRE_2FA:-true}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       LOGIN_HISTORY_DAYS: ${LOGIN_HISTORY_DAYS:-365}
+    volumes:
+      - files:/data
     ports:
       - "${LISTEN:-127.0.0.1:3000}:3000"
     read_only: true
@@ -42,4 +44,5 @@ services:
     restart: unless-stopped
 
 volumes:
+  files:
   db:

@@ -28,8 +28,9 @@ erDiagram
 | `ordered_on`, `received_on` | Dates |
 | `supplier_vat_type` | `private`, `small_business`, `margin_scheme`, `vat_invoice`, `unknown` |
 | `supplier_name`, `supplier_address`, `supplier_username` | Name and address are needed for the goods received record |
-| `goods_cents`, `shipping_cents`, `fee_cents` | Fee is buyer protection, for example |
-| `original_currency`, `original_amount` | Only for purchases not made in euros |
+| `goods_cents`, `shipping_cents`, `fee_cents` | Fee is buyer protection, for example. An empty `goods_cents` means the price is not known yet |
+| `refund_cents`, `refund_on`, `ended_on` | Money returned by the seller, and the day of a cancellation or return |
+| `original_currency`, `original_amount_cents` | Only for purchases not made in euros |
 | `notes` | Free text |
 
 ### item
@@ -61,10 +62,11 @@ Whether an item is in stock, offered or sold is derived from its purchase and sa
 | `status` | See [01-requirements.md](01-requirements.md#selling) |
 | `offered_on`, `sold_on`, `sent_on`, `received_on`, `completed_on`, `ended_on` | Dates |
 | `asking_cents`, `price_cents`, `shipping_charged_cents` | Shipping only if the buyer pays it to the seller |
+| `credited_cents`, `refund_cents`, `refund_on`, `compensation_cents` | Amounts asked for along the way. Milestone 5 creates the ledger entries from them |
 | `buyer_name`, `buyer_address`, `buyer_username` | Optional |
 | `carrier`, `tracking_number` | Optional |
 
-`sale_item` links a sale to its items and stores each item's share of the price, its VAT treatment (`private`, `small_business`, `margin`, `standard`) and its VAT rate. Calculated VAT amounts are stored when the period is closed.
+`sale_item` links a sale to its items and stores each item's share of the price. Milestone 5 adds its VAT treatment (`private`, `small_business`, `margin`, `standard`) and its VAT rate. Calculated VAT amounts are stored when the period is closed.
 
 ### ledger_entry
 
@@ -87,7 +89,7 @@ Every movement of money is one entry. Reports that follow payment dates use only
 | Field | Note |
 | --- | --- |
 | `kind` | `receipt`, `invoice`, `self_issued_receipt`, `shipping_label`, `dropoff_receipt`, `listing_photo`, `item_photo`, `other` |
-| `purchase_id`, `sale_id`, `item_id`, `ledger_entry_id` | Exactly one is set |
+| `purchase_id`, `sale_id`, `item_id`, `ledger_entry_id` | Exactly one is set. `ledger_entry_id` follows in milestone 5 |
 | `path`, `original_name`, `mime_type`, `size_bytes`, `sha256` | See [02-architecture.md](02-architecture.md#file-storage) |
 | `voided_at`, `void_reason` | Marks a wrong upload; the file is kept |
 
@@ -95,6 +97,7 @@ Every movement of money is one entry. Reports that follow payment dates use only
 
 | Table | Content |
 | --- | --- |
+| `item_counter` | Last stock number given out per year |
 | `audit_log` | Time, record, action, values before and after |
 | `import_batch`, `import_row` | Uploaded rows waiting for review, their key, links, suggestions and the decision made |
 | `payout` | Transfers from the platform balance to the bank. Not income |
@@ -112,8 +115,8 @@ Every movement of money is one entry. Reports that follow payment dates use only
 1. Amounts are whole cents in `bigint` columns. Floating point is never used for money.
 2. Tax dates are plain dates in the `Europe/Berlin` time zone. Technical timestamps are stored in UTC.
 3. Item costs add up to the purchase total. Sale shares add up to the sale price. Remaining cents from a split go to the first item.
-4. An item can be in only one active or completed sale at a time.
-5. Purchases, sales, ledger entries and attachments are not deleted once saved. They are cancelled or voided and remain visible. Unsaved import previews are discarded.
+4. An item can be in only one active, completed or lost sale at a time. A unique index in the database enforces this.
+5. Purchases, sales, ledger entries and attachments are not deleted once saved. They are cancelled or voided and remain visible. Only an item added by mistake can be removed from its purchase, as long as it was never offered and has no files. Unsaved import previews are discarded.
 6. Every change to these records adds an `audit_log` row in the same transaction. A database trigger rejects updates and deletions on `audit_log`.
-7. A sale and its items have the same scope. If a bundle mixes scopes, its payment is split into one ledger entry per scope.
+7. A sale and its items have the same scope. An ended sale keeps the scope it had. If a bundle mixes scopes, its payment is split into one ledger entry per scope.
 8. Records that affect a closed VAT period or a locked year cannot be changed. Unlocking requires a reason and is logged.

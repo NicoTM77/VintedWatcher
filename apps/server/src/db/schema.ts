@@ -1,5 +1,31 @@
-import type { AuthEventType, AuthMethod } from '@vw/shared'
-import { boolean, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import type {
+  AttachmentKind,
+  AuditEntity,
+  AuthEventType,
+  AuthMethod,
+  Carrier,
+  Platform,
+  PurchaseSource,
+  PurchaseStatus,
+  SaleStatus,
+  Scope,
+  SupplierVatType,
+} from '@vw/shared'
+import { sql } from 'drizzle-orm'
+import {
+  bigint,
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core'
 
 const time = (name: string) => timestamp(name, { withTimezone: true })
 
@@ -125,4 +151,183 @@ export const authEvent = pgTable(
     acknowledgedAt: time('acknowledged_at'),
   },
   (t) => [index('auth_event_at_idx').on(t.at)],
+)
+
+// Business records. Amounts are whole cents, dates are plain days in German time.
+
+const cents = (name: string) => bigint(name, { mode: 'number' })
+const id = () => uuid('id').primaryKey().defaultRandom()
+/** `version` rises with every change, so that an outdated form cannot overwrite newer data. */
+const tracked = {
+  version: integer('version').notNull().default(1),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+}
+
+export const salesAccount = pgTable('sales_account', {
+  id: id(),
+  platform: text('platform').$type<Platform>().notNull(),
+  name: text('name').notNull(),
+  defaultScope: text('default_scope').$type<Scope>().notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: time('created_at').notNull().defaultNow(),
+})
+
+export const purchase = pgTable(
+  'purchase',
+  {
+    id: id(),
+    source: text('source').$type<PurchaseSource>().notNull(),
+    sourceUrl: text('source_url'),
+    externalId: text('external_id'),
+    status: text('status').$type<PurchaseStatus>().notNull(),
+    orderedOn: date('ordered_on').notNull(),
+    receivedOn: date('received_on'),
+    endedOn: date('ended_on'),
+    supplierVatType: text('supplier_vat_type').$type<SupplierVatType>().notNull().default('unknown'),
+    supplierName: text('supplier_name'),
+    supplierAddress: text('supplier_address'),
+    supplierUsername: text('supplier_username'),
+    goodsCents: cents('goods_cents'),
+    shippingCents: cents('shipping_cents').notNull().default(0),
+    feeCents: cents('fee_cents').notNull().default(0),
+    refundCents: cents('refund_cents'),
+    refundOn: date('refund_on'),
+    originalCurrency: text('original_currency'),
+    originalAmountCents: cents('original_amount_cents'),
+    notes: text('notes'),
+    ...tracked,
+  },
+  (t) => [index('purchase_ordered_idx').on(t.orderedOn), index('purchase_status_idx').on(t.status)],
+)
+
+/** Last stock number given out per year. */
+export const itemCounter = pgTable('item_counter', {
+  year: integer('year').primaryKey(),
+  last: integer('last').notNull(),
+})
+
+export const item = pgTable(
+  'item',
+  {
+    id: id(),
+    number: text('number').notNull().unique(),
+    scope: text('scope').$type<Scope>().notNull(),
+    purchaseId: uuid('purchase_id').references(() => purchase.id),
+    /** Order within the purchase. */
+    position: integer('position').notNull().default(0),
+    title: text('title').notNull(),
+    description: text('description'),
+    brand: text('brand'),
+    category: text('category'),
+    size: text('size'),
+    color: text('color'),
+    condition: text('condition'),
+    costCents: cents('cost_cents'),
+    ...tracked,
+  },
+  (t) => [
+    index('item_purchase_idx').on(t.purchaseId),
+    check('item_business_needs_purchase', sql`${t.scope} = 'private' or ${t.purchaseId} is not null`),
+  ],
+)
+
+export const sale = pgTable(
+  'sale',
+  {
+    id: id(),
+    salesAccountId: uuid('sales_account_id')
+      .notNull()
+      .references(() => salesAccount.id),
+    scope: text('scope').$type<Scope>().notNull(),
+    status: text('status').$type<SaleStatus>().notNull(),
+    listingUrl: text('listing_url'),
+    externalId: text('external_id'),
+    offeredOn: date('offered_on'),
+    soldOn: date('sold_on'),
+    sentOn: date('sent_on'),
+    receivedOn: date('received_on'),
+    completedOn: date('completed_on'),
+    endedOn: date('ended_on'),
+    askingCents: cents('asking_cents'),
+    priceCents: cents('price_cents'),
+    shippingChargedCents: cents('shipping_charged_cents').notNull().default(0),
+    creditedCents: cents('credited_cents'),
+    refundCents: cents('refund_cents'),
+    refundOn: date('refund_on'),
+    compensationCents: cents('compensation_cents'),
+    buyerName: text('buyer_name'),
+    buyerAddress: text('buyer_address'),
+    buyerUsername: text('buyer_username'),
+    carrier: text('carrier').$type<Carrier>(),
+    trackingNumber: text('tracking_number'),
+    notes: text('notes'),
+    ...tracked,
+  },
+  (t) => [index('sale_status_idx').on(t.status), index('sale_account_idx').on(t.salesAccountId)],
+)
+
+export const saleItem = pgTable(
+  'sale_item',
+  {
+    id: id(),
+    saleId: uuid('sale_id')
+      .notNull()
+      .references(() => sale.id),
+    itemId: uuid('item_id')
+      .notNull()
+      .references(() => item.id),
+    position: integer('position').notNull().default(0),
+    priceCents: cents('price_cents'),
+    /** False once the sale ended and the item is back in stock. */
+    active: boolean('active').notNull(),
+  },
+  (t) => [
+    uniqueIndex('sale_item_unique_idx').on(t.saleId, t.itemId),
+    // The database itself guarantees that no item is sold twice.
+    uniqueIndex('sale_item_active_idx').on(t.itemId).where(sql`${t.active}`),
+    index('sale_item_item_idx').on(t.itemId),
+  ],
+)
+
+export const attachment = pgTable(
+  'attachment',
+  {
+    id: uuid('id').primaryKey(),
+    kind: text('kind').$type<AttachmentKind>().notNull(),
+    purchaseId: uuid('purchase_id').references(() => purchase.id),
+    saleId: uuid('sale_id').references(() => sale.id),
+    itemId: uuid('item_id').references(() => item.id),
+    path: text('path').notNull().unique(),
+    thumbnailPath: text('thumbnail_path'),
+    originalName: text('original_name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    sha256: text('sha256').notNull(),
+    createdAt: time('created_at').notNull().defaultNow(),
+    voidedAt: time('voided_at'),
+    voidReason: text('void_reason'),
+  },
+  (t) => [
+    index('attachment_purchase_idx').on(t.purchaseId),
+    index('attachment_sale_idx').on(t.saleId),
+    index('attachment_item_idx').on(t.itemId),
+    index('attachment_sha256_idx').on(t.sha256),
+    check('attachment_one_owner', sql`num_nonnulls(${t.purchaseId}, ${t.saleId}, ${t.itemId}) = 1`),
+  ],
+)
+
+/** Change log for tax records. A trigger in the migration rejects updates and deletions. */
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    at: time('at').notNull().defaultNow(),
+    entity: text('entity').$type<AuditEntity>().notNull(),
+    entityId: uuid('entity_id').notNull(),
+    action: text('action').notNull(),
+    reason: text('reason'),
+    changes: jsonb('changes').$type<Record<string, [unknown, unknown]>>().notNull(),
+  },
+  (t) => [index('audit_log_entity_idx').on(t.entityId, t.id)],
 )

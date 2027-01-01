@@ -56,7 +56,8 @@ stateDiagram-v2
 
 - Moving to `completed` records the income in the ledger. Its date decides the tax year.
 - A partial refund is not a status. It is recorded on the sale as an amount and date, and the buyer keeps the item.
-- Statuses can be corrected backwards. Every change is logged.
+- Statuses can be corrected backwards. Dates and amounts of later steps are then cleared. Every change is logged.
+- A sale that is recorded afterwards can start at any step. Dates of skipped steps may stay empty.
 - After a withdrawal, cancellation or return, the item is back in stock and can be offered again as a new sale.
 - A sale contains one item by default. More can be added when one buyer takes several in one parcel.
 - Several sales can be selected and moved to the next status together.
@@ -73,7 +74,8 @@ The app shows the state of each parcel and stores its documents. It offers no pa
 ### Private and business items
 
 - Every item is either business or private. New items are business by default, and one tap changes that while adding.
-- The choice must describe what the item really is. Changing it later needs a reason and is logged.
+- The choice must describe what the item really is. Changing it later needs a reason and is logged. An item in an active sale changes together with that sale.
+- A private item without a purchase needs a value when it moves into the business. The app then creates a purchase with the source `private_stock`.
 - Private items and sales are visible in lists and in the platform totals. They are left out of all business figures.
 - One sale cannot mix private and business items. A mixed parcel is recorded as two sales.
 - Each sale belongs to a selling account. Several accounts can be created, and each has its own default for private or business.

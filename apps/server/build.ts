@@ -1,7 +1,8 @@
 import { cp, rm } from 'node:fs/promises'
 import { build } from 'esbuild'
 
-// One bundled file: the image needs no node_modules, and Node has less to load into memory.
+// One bundled file, so that Node has less to load into memory. Only sharp has native parts and
+// stays a package. It is therefore the only entry under "dependencies" in package.json.
 await rm('dist', { recursive: true, force: true })
 await build({
   entryPoints: ['src/main.ts'],
@@ -12,7 +13,7 @@ await build({
   format: 'esm',
   minifySyntax: true,
   legalComments: 'linked',
-  external: ['pg-native'],
+  external: ['pg-native', 'sharp'],
   banner: {
     js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
   },

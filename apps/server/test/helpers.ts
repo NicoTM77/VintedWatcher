@@ -1,4 +1,7 @@
 import { randomBytes } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as OTPAuth from 'otpauth'
 import pg from 'pg'
@@ -29,7 +32,8 @@ export async function startApp(env: NodeJS.ProcessEnv = {}) {
   const url = new URL(ADMIN_URL)
   url.pathname = name
 
-  const config = loadConfig({ ...baseEnv, DATABASE_URL: url.href, ...env })
+  const dataDir = await mkdtemp(join(tmpdir(), 'vw-test-'))
+  const config = loadConfig({ ...baseEnv, DATABASE_URL: url.href, DATA_DIR: dataDir, ...env })
   const { pool, db } = connect(config.databaseUrl)
   await runMigrations(pool, fileURLToPath(new URL('../migrations', import.meta.url)))
   const app = await buildApp(config, db)
@@ -37,12 +41,14 @@ export async function startApp(env: NodeJS.ProcessEnv = {}) {
     app,
     db,
     pool,
+    dataDir,
     setupCode: await createSetupCode(db),
     close: async () => {
       await app.close()
       await pool.end()
       await admin.query(`drop database ${name}`)
       await admin.end()
+      await rm(dataDir, { recursive: true })
     },
   }
 }
@@ -59,7 +65,7 @@ export class Client {
     this.headers = headers
   }
 
-  async request(method: 'GET' | 'POST' | 'DELETE', url: string, body?: object, headers = {}) {
+  async request(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: object, headers = {}) {
     const res = await this.t.app.inject({
       method,
       url,
@@ -76,13 +82,23 @@ export class Client {
       if (c.maxAge === 0 || c.value === '') this.cookies.delete(c.name)
       else this.cookies.set(c.name, encodeURIComponent(c.value))
     }
-    return { status: res.statusCode, body: res.body ? res.json() : undefined, headers: res.headers, raw: res }
+    const isJson = String(res.headers['content-type']).startsWith('application/json')
+    return { status: res.statusCode, body: isJson ? res.json() : undefined, headers: res.headers, raw: res }
   }
   get(url: string, headers = {}) {
     return this.request('GET', url, undefined, headers)
   }
   post(url: string, body: object = {}, headers = {}) {
     return this.request('POST', url, body, headers)
+  }
+  put(url: string, body: object) {
+    return this.request('PUT', url, body)
+  }
+  upload(query: string, file: Buffer, name = 'beleg.jpg') {
+    return this.request('POST', `/api/v1/attachments?${query}`, file, {
+      'content-type': 'application/octet-stream',
+      'x-file-name': encodeURIComponent(name),
+    })
   }
   login(password = PASSWORD, email = EMAIL) {
     return this.post('/api/auth/sign-in/email', { email, password })
@@ -105,4 +121,13 @@ export async function enrollTotp(t: TestApp, client = new Client(t)) {
   const verified = await client.post('/api/auth/two-factor/verify-totp', { code: totpCode(totpURI) })
   if (verified.status !== 200) throw new Error(`totp failed: ${JSON.stringify(verified.body)}`)
   return { client, totpURI, backupCodes }
+}
+
+/** Starts the app and signs in. The second factor has its own tests. */
+export async function startSignedIn() {
+  const t = await startApp({ REQUIRE_2FA: 'false' })
+  await setup(t)
+  const client = new Client(t)
+  await client.login()
+  return { t, client }
 }

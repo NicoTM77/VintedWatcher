@@ -1,0 +1,556 @@
+import { useInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
+import {
+  MAX_ITEMS,
+  type PurchaseDetail,
+  type PurchaseRow,
+  type PurchaseSource,
+  type PurchaseStatus,
+  parseCents,
+  type Scope,
+  type SupplierVatType,
+  splitEqually,
+  today,
+} from '@vw/shared'
+import { Plus, X } from 'lucide-react'
+import { useState } from 'react'
+import { api, queries } from '../api.ts'
+import { useI18n } from '../i18n.tsx'
+import {
+  Button,
+  Card,
+  Checkbox,
+  Choice,
+  Dialog,
+  ErrorText,
+  Field,
+  MoneyField,
+  SelectField,
+  TextArea,
+} from '../ui.tsx'
+import {
+  Badge,
+  Changes,
+  DialogButtons,
+  ExternalLink,
+  Facts,
+  Files,
+  muted,
+  PageTitle,
+  PrivateBadge,
+  ScopeChoice,
+  SearchField,
+  StatusFilter,
+  submit,
+  Thumbnail,
+  useForm,
+  useSave,
+} from './common.tsx'
+import { LinkButton } from './links.tsx'
+import { countsOf, Rows } from './list.tsx'
+
+const listRoute = getRouteApi('/purchases')
+
+export function PurchasesPage() {
+  const { t } = useI18n()
+  const filters = listRoute.useSearch()
+  const navigate = useNavigate({ from: '/purchases' })
+  const list = useInfiniteQuery(queries.purchases(filters))
+  const filter = (changes: object) => navigate({ search: (old) => ({ ...old, ...changes }), replace: true })
+  return (
+    <div className="space-y-4">
+      <PageTitle title={t.purchases}>
+        <LinkButton to="/purchases/new">
+          <Plus size={18} aria-hidden />
+          {t.newPurchase}
+        </LinkButton>
+      </PageTitle>
+      <SearchField value={filters.q ?? ''} onSearch={(q) => filter({ q: q || undefined })} />
+      {filters.missing && (
+        <button
+          type="button"
+          className="inline-flex min-h-10 items-center gap-2 rounded-full bg-amber-200 px-3 text-sm font-medium text-amber-950"
+          onClick={() => filter({ missing: undefined })}
+        >
+          {t.missing[filters.missing]}
+          <X size={16} aria-label={t.remove} />
+        </button>
+      )}
+      <StatusFilter
+        options={t.purchaseStatuses}
+        counts={countsOf(list.data)}
+        value={filters.status}
+        onChange={(status) => filter({ status })}
+      />
+      <Rows list={list} filtered={Object.values(filters).some(Boolean)} empty={t.noPurchases}>
+        {(row) => <PurchaseLine row={row} />}
+      </Rows>
+    </div>
+  )
+}
+
+function PurchaseLine({ row }: { row: PurchaseRow }) {
+  const { t, money, day } = useI18n()
+  return (
+    <Link
+      to="/purchases/$id"
+      params={{ id: row.id }}
+      className="flex items-center gap-3 p-3 hover:bg-stone-50 dark:hover:bg-stone-700"
+    >
+      <Thumbnail id={row.photoId} />
+      <span className="min-w-0 flex-1 space-y-1">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="truncate font-medium">{row.title}</span>
+          <span className="shrink-0 tabular-nums">
+            {row.totalCents === null ? '–' : money(row.totalCents)}
+          </span>
+        </span>
+        <span className={`block truncate ${muted}`}>
+          {row.itemCount > 1 && `${t.andMore(row.itemCount - 1)} · `}
+          {t.sources[row.source]} · {day(row.orderedOn)}
+        </span>
+        <span className="flex flex-wrap gap-1">
+          <Badge status={row.status === 'received' ? 'completed' : row.status}>
+            {t.purchaseStatuses[row.status]}
+          </Badge>
+          {!row.hasBusiness && <PrivateBadge scope="private" />}
+          {row.missing.map((m) => (
+            <Badge key={m} status="missing">
+              {t.missing[m]}
+            </Badge>
+          ))}
+        </span>
+      </span>
+    </Link>
+  )
+}
+
+const detailRoute = getRouteApi('/purchases/$id')
+
+export function PurchasePage() {
+  const { t, money, day } = useI18n()
+  const { id } = detailRoute.useParams()
+  const { data: p } = useSuspenseQuery(queries.purchase(id))
+  const [dialog, setDialog] = useState(false)
+  const arrived = useSave(() =>
+    api.setPurchaseStatus(id, { status: 'received', date: today(), version: p.version }),
+  )
+  const onItsWay = p.status === 'ordered' || p.status === 'shipped'
+  const hasFees = p.shippingCents > 0 || p.feeCents > 0
+  return (
+    <div className="space-y-4">
+      <PageTitle title={p.itemCount > 1 ? `${p.title} ${t.andMore(p.itemCount - 1)}` : p.title}>
+        <LinkButton look="secondary" to="/purchases/$id/edit" params={{ id }}>
+          {t.edit}
+        </LinkButton>
+      </PageTitle>
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="flex flex-wrap gap-1">
+            <Badge status={p.status === 'received' ? 'completed' : p.status}>
+              {t.purchaseStatuses[p.status]}
+            </Badge>
+            {p.missing.map((m) => (
+              <Badge key={m} status="missing">
+                {t.missing[m]}
+              </Badge>
+            ))}
+          </span>
+          <span className="flex flex-wrap gap-2">
+            <Button look="secondary" onClick={() => setDialog(true)}>
+              {t.otherStatus}
+            </Button>
+            {onItsWay && (
+              <Button disabled={arrived.isPending} onClick={() => arrived.mutate(undefined)}>
+                {t.purchaseStatuses.received}
+              </Button>
+            )}
+          </span>
+        </div>
+        <ErrorText error={arrived.error} />
+      </Card>
+
+      <Card title={t.items}>
+        <ul className="divide-y divide-stone-200 dark:divide-stone-700">
+          {p.items.map((item) => (
+            <li key={item.id}>
+              <Link to="/items/$id" params={{ id: item.id }} className="flex items-center gap-3 py-2">
+                <Thumbnail id={item.photoId} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{item.title}</span>
+                  <span className={`flex flex-wrap items-center gap-2 ${muted}`}>
+                    {item.number}
+                    <Badge status={item.state}>{t.itemStates[item.state]}</Badge>
+                    <PrivateBadge scope={item.scope} />
+                  </span>
+                </span>
+                <span className="tabular-nums">{item.costCents === null ? '–' : money(item.costCents)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      <Card title={t.details}>
+        <Facts
+          entries={[
+            [t.total, p.totalCents === null ? t.unknown : money(p.totalCents)],
+            [t.goods, hasFees && p.goodsCents !== null ? money(p.goodsCents) : null],
+            [t.shipping, p.shippingCents > 0 ? money(p.shippingCents) : null],
+            [t.fee, p.feeCents > 0 ? money(p.feeCents) : null],
+            [
+              t.foreignAmount,
+              p.originalAmountCents === null
+                ? null
+                : `${(p.originalAmountCents / 100).toFixed(2)} ${p.originalCurrency ?? ''}`,
+            ],
+            [t.refund, p.refundCents === null ? null : `${money(p.refundCents)}, ${day(p.refundOn ?? '')}`],
+            [t.source, t.sources[p.source]],
+            [t.orderedOn, day(p.orderedOn)],
+            [t.receivedOn, p.receivedOn && day(p.receivedOn)],
+            [t.endedOn, p.endedOn && day(p.endedOn)],
+            [t.supplier, [p.supplierName, p.supplierAddress].filter(Boolean).join('\n')],
+            [t.username, p.supplierUsername],
+            [t.supplierVatType, t.vatTypes[p.supplierVatType]],
+            [t.link, p.sourceUrl && <ExternalLink key="link" url={p.sourceUrl} />],
+            [t.externalId, p.externalId],
+            [t.notes, p.notes],
+          ]}
+        />
+      </Card>
+      <Files
+        owner="purchase"
+        id={id}
+        files={p.attachments}
+        kinds={['receipt', 'invoice', 'listing_photo', 'other']}
+      />
+      <Changes id={id} />
+      {dialog && <StatusDialog purchase={p} onClose={() => setDialog(false)} />}
+    </div>
+  )
+}
+
+function StatusDialog({ purchase: p, onClose }: { purchase: PurchaseDetail; onClose: () => void }) {
+  const { t, moneyInput } = useI18n()
+  const form = useForm({ status: p.status as string, date: today(), refund: moneyInput(p.refundCents) })
+  const status = form.values.status as PurchaseStatus
+  const ended = status === 'cancelled' || status === 'returned'
+  const saving = useSave(
+    () =>
+      api.setPurchaseStatus(p.id, {
+        status,
+        date: form.values.date,
+        ...(ended ? { refundCents: parseCents(form.values.refund) } : {}),
+        version: p.version,
+      }),
+    onClose,
+  )
+  return (
+    <Dialog title={t.otherStatus} onClose={onClose}>
+      <form className="space-y-4" onSubmit={submit(() => saving.mutate(undefined))}>
+        <SelectField label={t.status} options={t.purchaseStatuses} {...form.bind('status')} />
+        {(ended || status === 'received') && (
+          <Field label={t.date} type="date" max={today()} {...form.bind('date')} />
+        )}
+        {ended && <MoneyField label={t.purchaseRefund} {...form.bind('refund')} />}
+        <ErrorText error={saving.error} />
+        <DialogButtons label={t.save} pending={saving.isPending} onClose={onClose} />
+      </form>
+    </Dialog>
+  )
+}
+
+interface ItemEntry {
+  key: number
+  id?: string
+  title: string
+  scope: Scope
+  cost: string
+}
+let lastKey = 0
+const newEntry = (scope: Scope = 'business'): ItemEntry => ({ key: ++lastKey, title: '', scope, cost: '' })
+
+export function NewPurchasePage() {
+  return <PurchaseForm />
+}
+export function EditPurchasePage() {
+  const { id } = getRouteApi('/purchases/$id/edit').useParams()
+  const { data } = useSuspenseQuery(queries.purchase(id))
+  return <PurchaseForm purchase={data} />
+}
+
+const equalSplit = (p: PurchaseDetail) => {
+  if (p.totalCents === null) return true
+  const equal = splitEqually(p.totalCents, p.items.length)
+  return p.items.every((item, i) => item.costCents === equal[i])
+}
+
+function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
+  const { t, money, moneyInput } = useI18n()
+  const navigate = useNavigate()
+  const fee = (cents: number | undefined) => (cents ? moneyInput(cents) : '')
+  const form = useForm({
+    source: (p?.source ?? 'vinted') as string,
+    status: 'ordered' as string,
+    orderedOn: p?.orderedOn ?? today(),
+    receivedOn: p?.receivedOn ?? today(),
+    goods: moneyInput(p?.goodsCents ?? null),
+    shipping: fee(p?.shippingCents),
+    fee: fee(p?.feeCents),
+    supplierVatType: (p?.supplierVatType ?? 'unknown') as string,
+    supplierName: p?.supplierName ?? '',
+    supplierAddress: p?.supplierAddress ?? '',
+    supplierUsername: p?.supplierUsername ?? '',
+    sourceUrl: p?.sourceUrl ?? '',
+    externalId: p?.externalId ?? '',
+    originalCurrency: p?.originalCurrency ?? '',
+    originalAmount: moneyInput(p?.originalAmountCents ?? null),
+    refund: moneyInput(p?.refundCents ?? null),
+    refundOn: p?.refundOn ?? '',
+    notes: p?.notes ?? '',
+  })
+  const v = form.values
+  const [items, setItems] = useState<ItemEntry[]>(
+    () =>
+      p?.items.map((i) => ({
+        key: ++lastKey,
+        id: i.id,
+        title: i.title,
+        scope: i.scope,
+        cost: moneyInput(i.costCents),
+      })) ?? [newEntry()],
+  )
+  const [bundle, setBundle] = useState(items.length > 1)
+  const [ownSplit, setOwnSplit] = useState(p ? !equalSplit(p) : false)
+  const change = (key: number, changes: Partial<ItemEntry>) =>
+    setItems((list) => list.map((i) => (i.key === key ? { ...i, ...changes } : i)))
+
+  const goods = parseCents(v.goods)
+  const extra = (parseCents(v.shipping) ?? 0) + (parseCents(v.fee) ?? 0)
+  const total = goods === null ? null : goods + extra
+  const received = p ? p.receivedOn !== null : v.status === 'received'
+
+  const saving = useSave(
+    async () => {
+      const fields = {
+        source: v.source as PurchaseSource,
+        orderedOn: v.orderedOn,
+        receivedOn: received ? v.receivedOn : null,
+        goodsCents: goods,
+        shippingCents: parseCents(v.shipping) ?? 0,
+        feeCents: parseCents(v.fee) ?? 0,
+        supplierVatType: v.supplierVatType as SupplierVatType,
+        supplierName: v.supplierName,
+        supplierAddress: v.supplierAddress,
+        supplierUsername: v.supplierUsername,
+        sourceUrl: v.sourceUrl.trim(),
+        externalId: v.externalId,
+        originalCurrency: v.originalCurrency.trim().toUpperCase() || null,
+        originalAmountCents: parseCents(v.originalAmount),
+        refundCents: parseCents(v.refund),
+        refundOn: v.refundOn || null,
+        notes: v.notes,
+        items: items.map(({ id, title, scope, cost }) => ({
+          ...(id ? { id } : {}),
+          title,
+          scope,
+          costCents: bundle && ownSplit ? parseCents(cost) : null,
+        })),
+      }
+      if (p) {
+        await api.updatePurchase(p.id, { ...fields, version: p.version })
+        return p.id
+      }
+      const status = v.status as 'ordered' | 'shipped' | 'received'
+      return (await api.createPurchase({ ...fields, status })).id
+    },
+    (id) => navigate({ to: '/purchases/$id', params: { id }, replace: true }),
+  )
+
+  const first = items[0]
+  return (
+    <form className="mx-auto max-w-2xl space-y-4" onSubmit={submit(() => saving.mutate(undefined))}>
+      <PageTitle title={p ? t.edit : t.newPurchase} />
+      <Card>
+        <div className="space-y-4">
+          {!bundle && first && (
+            <>
+              <Field
+                label={t.title}
+                maxLength={200}
+                autoComplete="off"
+                value={first.title}
+                onChange={(e) => change(first.key, { title: e.target.value })}
+              />
+              {!first.id && (
+                <ScopeChoice value={first.scope} onChange={(scope) => change(first.key, { scope })} />
+              )}
+            </>
+          )}
+          {items.length === 1 && (
+            <Checkbox label={t.bundle} checked={bundle} onChange={(e) => setBundle(e.target.checked)} />
+          )}
+          {bundle && (
+            <>
+              <ul className="space-y-3">
+                {items.map((entry, i) => (
+                  <li key={entry.key} className="space-y-3 rounded-lg bg-stone-100 p-3 dark:bg-stone-900">
+                    <div className="flex items-end gap-2">
+                      <div className="grow">
+                        <Field
+                          label={`${t.title} ${i + 1}`}
+                          maxLength={200}
+                          autoComplete="off"
+                          value={entry.title}
+                          onChange={(e) => change(entry.key, { title: e.target.value })}
+                        />
+                      </div>
+                      {items.length > 1 && (
+                        <Button
+                          look="secondary"
+                          aria-label={`${t.removeItem} ${i + 1}`}
+                          onClick={() => setItems((list) => list.filter((x) => x.key !== entry.key))}
+                        >
+                          <X size={18} aria-hidden />
+                        </Button>
+                      )}
+                    </div>
+                    {!entry.id && (
+                      <ScopeChoice value={entry.scope} onChange={(scope) => change(entry.key, { scope })} />
+                    )}
+                    {ownSplit && (
+                      <MoneyField
+                        label={t.share}
+                        required
+                        value={entry.cost}
+                        onChange={(e) => change(entry.key, { cost: e.target.value })}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <Button
+                look="secondary"
+                disabled={items.length >= MAX_ITEMS}
+                onClick={() => setItems((list) => [...list, newEntry(list.at(-1)?.scope)])}
+              >
+                <Plus size={18} aria-hidden />
+                {t.addItem}
+              </Button>
+              <Checkbox
+                label={t.splitOwn}
+                hint={t.splitHint}
+                checked={ownSplit}
+                onChange={(e) => setOwnSplit(e.target.checked)}
+              />
+            </>
+          )}
+        </div>
+      </Card>
+
+      <Card>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SelectField
+            label={t.source}
+            options={t.sources}
+            {...form.bind('source')}
+            onChange={(e) =>
+              form.set({
+                source: e.target.value,
+                ...(e.target.value === 'local' ? { status: 'received' } : {}),
+              })
+            }
+          />
+          <Field
+            label={t.orderedOn}
+            type="date"
+            max={today()}
+            {...form.bind('orderedOn')}
+            onChange={(e) =>
+              form.set({
+                orderedOn: e.target.value,
+                // Things bought on the spot are received on the same day.
+                ...(v.source === 'local' ? { receivedOn: e.target.value } : {}),
+              })
+            }
+          />
+          {!p && (
+            <div className="sm:col-span-2">
+              <Choice
+                label={t.status}
+                options={{
+                  ordered: t.purchaseStatuses.ordered,
+                  shipped: t.purchaseStatuses.shipped,
+                  received: t.purchaseStatuses.received,
+                }}
+                value={v.status as 'ordered' | 'shipped' | 'received'}
+                onChange={(status) => form.set({ status })}
+              />
+            </div>
+          )}
+          {received && <Field label={t.receivedOn} type="date" max={today()} {...form.bind('receivedOn')} />}
+        </div>
+      </Card>
+
+      <Card>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <MoneyField label={t.goods} hint={t.goodsHint} {...form.bind('goods')} />
+          </div>
+          <MoneyField label={t.shipping} {...form.bind('shipping')} />
+          <MoneyField label={t.fee} {...form.bind('fee')} />
+        </div>
+        <p className="mt-4 flex justify-between font-semibold">
+          {t.total}
+          <output className="tabular-nums">{total === null ? '–' : money(total)}</output>
+        </p>
+      </Card>
+
+      <Card title={t.supplier}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <p className={`sm:col-span-2 ${muted}`}>{t.supplierHint}</p>
+          <SelectField label={t.supplierVatType} options={t.vatTypes} {...form.bind('supplierVatType')} />
+          <Field label={t.username} required={false} autoComplete="off" {...form.bind('supplierUsername')} />
+          <Field label={t.name} required={false} autoComplete="off" {...form.bind('supplierName')} />
+          <TextArea label={t.address} rows={2} autoComplete="off" {...form.bind('supplierAddress')} />
+        </div>
+      </Card>
+
+      <details className="rounded-xl border border-stone-200 bg-white p-4 sm:px-5 dark:border-stone-700 dark:bg-stone-800">
+        <summary className="cursor-pointer text-lg font-semibold">{t.moreDetails}</summary>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <Field label={t.link} type="url" required={false} autoComplete="off" {...form.bind('sourceUrl')} />
+          <Field label={t.externalId} required={false} autoComplete="off" {...form.bind('externalId')} />
+          <Field
+            label={t.currency}
+            hint={t.currencyHint}
+            required={false}
+            maxLength={3}
+            autoComplete="off"
+            {...form.bind('originalCurrency')}
+          />
+          <MoneyField label={t.foreignAmount} {...form.bind('originalAmount')} />
+          {p && (
+            <>
+              <MoneyField label={t.purchaseRefund} {...form.bind('refund')} />
+              <Field
+                label={t.refundOn}
+                type="date"
+                max={today()}
+                required={false}
+                {...form.bind('refundOn')}
+              />
+            </>
+          )}
+          <div className="sm:col-span-2">
+            <TextArea label={t.notes} {...form.bind('notes')} />
+          </div>
+        </div>
+      </details>
+      <ErrorText error={saving.error} />
+      <Button type="submit" className="w-full" disabled={saving.isPending}>
+        {saving.isPending ? t.saving : t.save}
+      </Button>
+    </form>
+  )
+}

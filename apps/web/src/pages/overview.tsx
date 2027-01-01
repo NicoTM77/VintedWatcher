@@ -1,9 +1,12 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import type { PurchaseGap, SaleStatus } from '@vw/shared'
 import { ShieldAlert } from 'lucide-react'
 import { api, queries } from '../api.ts'
 import { deviceName } from '../device.ts'
 import { useI18n } from '../i18n.tsx'
+import { muted, PageTitle } from '../records/common.tsx'
+import { LinkButton } from '../records/links.tsx'
 import { Card } from '../ui.tsx'
 
 function LoginNotice() {
@@ -50,14 +53,78 @@ function LoginNotice() {
   )
 }
 
+function Task({ n, text, ...target }: { n: number; text: string } & Target) {
+  if (n === 0) return null
+  return (
+    <li>
+      <Link {...target} className="flex min-h-12 items-center justify-between gap-3 py-2">
+        <span>{text}</span>
+        <span className="min-w-8 rounded-full bg-amber-200 px-2 py-0.5 text-center font-semibold text-amber-950 tabular-nums">
+          {n}
+        </span>
+      </Link>
+    </li>
+  )
+}
+type Target =
+  { to: '/sales'; search: { status: SaleStatus } } | { to: '/purchases'; search: { missing: PurchaseGap } }
+
 export function OverviewPage() {
   const { t } = useI18n()
+  const { data: o } = useSuspenseQuery(queries.overview)
+  const open = o.toSend + o.toComplete + o.incoming + o.missingReceipt + o.missingSupplier + o.missingPrice
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">{t.overview}</h1>
+      <PageTitle title={t.overview} />
       <LoginNotice />
-      <Card title={t.hello}>
-        <p className="max-w-prose text-stone-600 dark:text-stone-300">{t.emptyText}</p>
+      <div className="grid grid-cols-2 gap-3">
+        <LinkButton to="/purchases/new">{t.newPurchase}</LinkButton>
+        <LinkButton to="/sales/new">{t.newSale}</LinkButton>
+      </div>
+      <Card title={t.toDo}>
+        {open === 0 && <p className={muted}>{t.allDone}</p>}
+        <ul className="divide-y divide-stone-200 dark:divide-stone-700">
+          <Task n={o.toSend} text={t.tasks.toSend} to="/sales" search={{ status: 'send_pending' }} />
+          <Task n={o.toComplete} text={t.tasks.toComplete} to="/sales" search={{ status: 'received' }} />
+          <Task n={o.incoming} text={t.tasks.incoming} to="/purchases" search={{ missing: 'arrival' }} />
+          <Task
+            n={o.missingPrice}
+            text={t.tasks.missingPrice}
+            to="/purchases"
+            search={{ missing: 'price' }}
+          />
+          <Task
+            n={o.missingReceipt}
+            text={t.tasks.missingReceipt}
+            to="/purchases"
+            search={{ missing: 'receipt' }}
+          />
+          <Task
+            n={o.missingSupplier}
+            text={t.tasks.missingSupplier}
+            to="/purchases"
+            search={{ missing: 'supplier' }}
+          />
+        </ul>
+      </Card>
+      <Card title={t.stock}>
+        <dl className="grid grid-cols-2 gap-3">
+          {(
+            [
+              [t.inStock, o.inStock, '/items', { state: 'stock' }],
+              [t.offeredNow, o.offered, '/sales', { status: 'offered' }],
+            ] as const
+          ).map(([label, n, to, search]) => (
+            <div key={to}>
+              <dt className={muted}>{label}</dt>
+              <dd className="text-2xl font-semibold tabular-nums">
+                <Link to={to} search={search}>
+                  {n}
+                </Link>
+              </dd>
+            </div>
+          ))}
+        </dl>
       </Card>
     </div>
   )

@@ -1,5 +1,8 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { randomBytes, randomInt } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test as base, type CDPSession, expect, type Page } from '@playwright/test'
 import * as OTPAuth from 'otpauth'
 import pg from 'pg'
@@ -18,7 +21,9 @@ interface Server {
   setupCode: string
 }
 
-async function startServer(): Promise<Server & { stop: () => Promise<void> }> {
+async function startServer(
+  settings: Record<string, string>,
+): Promise<Server & { stop: () => Promise<void> }> {
   const id = randomBytes(5).toString('hex')
   const database = `vw_e2e_${id}`
   const admin = new pg.Client({ connectionString: ADMIN_URL })
@@ -34,15 +39,28 @@ async function startServer(): Promise<Server & { stop: () => Promise<void> }> {
     PUBLIC_URL: `http://localhost:${port}`,
     AUTH_SECRET: randomBytes(32).toString('base64'),
     PORT: IMAGE ? '3000' : String(port),
+    ...settings,
   }
+  const dataDir = IMAGE ? null : await mkdtemp(join(tmpdir(), 'vw-e2e-'))
   let child: ChildProcess
   if (IMAGE) {
     const vars = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`])
     const args = ['run', '--rm', '--name', database, '--network', NETWORK, '-p', `127.0.0.1:${port}:3000`]
-    child = spawn('docker', [...args, '--read-only', '--tmpfs', '/tmp', '--memory', '256m', ...vars, IMAGE])
+    child = spawn('docker', [
+      ...args,
+      '--read-only',
+      '--tmpfs',
+      '/tmp',
+      '-v',
+      '/data',
+      '--memory',
+      '256m',
+      ...vars,
+      IMAGE,
+    ])
   } else {
     child = spawn(process.execPath, ['apps/server/dist/src/main.js'], {
-      env: { ...process.env, ...env, WEB_DIR: 'apps/web/dist' },
+      env: { ...process.env, ...env, WEB_DIR: 'apps/web/dist', DATA_DIR: dataDir ?? '' },
     })
   }
 
@@ -72,35 +90,38 @@ async function startServer(): Promise<Server & { stop: () => Promise<void> }> {
       await ended
       await admin.query(`drop database ${database} with (force)`)
       await admin.end()
+      if (dataDir) await rm(dataDir, { recursive: true })
     },
   }
 }
 
-export const test = base.extend<{ problems: string[] }, { server: Server }>({
-  server: [
-    // biome-ignore lint/correctness/noEmptyPattern: Playwright requires this form.
-    async ({}, use) => {
-      const server = await startServer()
-      await use(server)
-      await server.stop()
-    },
-    { scope: 'worker' },
-  ],
-  /** Fails a test on script errors and on anything the content security policy blocked. */
-  problems: [
-    async ({ page }, use) => {
-      const problems: string[] = []
-      page.on('pageerror', (err) => problems.push(err.message))
-      page.on('console', (msg) => {
-        if (msg.type() === 'error' && !msg.text().startsWith('Failed to load resource'))
-          problems.push(msg.text())
-      })
-      await use(problems)
-      expect(problems).toEqual([])
-    },
-    { auto: true },
-  ],
-})
+export const test = base.extend<{ problems: string[] }, { server: Server; settings: Record<string, string> }>(
+  {
+    settings: [{}, { scope: 'worker', option: true }],
+    server: [
+      async ({ settings }, use) => {
+        const server = await startServer(settings)
+        await use(server)
+        await server.stop()
+      },
+      { scope: 'worker' },
+    ],
+    /** Fails a test on script errors and on anything the content security policy blocked. */
+    problems: [
+      async ({ page }, use) => {
+        const problems: string[] = []
+        page.on('pageerror', (err) => problems.push(err.message))
+        page.on('console', (msg) => {
+          if (msg.type() === 'error' && !msg.text().startsWith('Failed to load resource'))
+            problems.push(msg.text())
+        })
+        await use(problems)
+        expect(problems).toEqual([])
+      },
+      { auto: true },
+    ],
+  },
+)
 export { expect }
 
 export const totp = (secret: string) => new OTPAuth.TOTP({ secret }).generate()
@@ -112,6 +133,19 @@ export async function createAccount(page: Page, server: Server) {
   await page.getByLabel('Passwort').fill(PASSWORD)
   await page.getByRole('button', { name: 'Konto anlegen' }).click()
   await expect(page.getByRole('heading', { name: 'Schütze dein Konto' })).toBeVisible()
+}
+
+/** Creates the account without a browser form. Needs REQUIRE_2FA=false. */
+export async function signInQuickly(page: Page, server: Server) {
+  const headers = { origin: server.url }
+  const data = { email: EMAIL, password: PASSWORD }
+  await page.request.post(`${server.url}/api/v1/setup`, {
+    headers,
+    data: { ...data, code: server.setupCode },
+  })
+  const res = await page.request.post(`${server.url}/api/auth/sign-in/email`, { headers, data })
+  expect(res.status()).toBe(200)
+  await page.goto(server.url)
 }
 
 export async function enterPassword(page: Page) {
