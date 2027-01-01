@@ -278,8 +278,8 @@ importers:
   apps/web:
     dependencies:
       '@simplewebauthn/browser':
-        specifier: 13.3.0
-        version: 13.3.0
+        specifier: 14.2.0
+        version: 14.2.0
       '@tanstack/react-query':
         specifier: ^5.109.0
         version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
@@ -1926,6 +1926,9 @@ packages:
   '@simplewebauthn/browser@13.3.0':
     resolution: {integrity: sha512-BE/UWv6FOToAdVk0EokzkqQQDOWtNydYlY6+OrmiZ5SCNmb41VehttboTetUM3T/fr6EAFYVXjz4My2wg230rQ==}
 
+  '@simplewebauthn/browser@14.2.0':
+    resolution: {integrity: sha512-NQlI3PqGBCJ6HN/VdEltGWr4fqPawbDftgULgMJKd9H84rcJ/I7u11zXjCz7hBHf3/RlhOhXIeuPJo7jbJhu7w==}
+
   '@simplewebauthn/server@13.3.3':
     resolution: {integrity: sha512-LelX/lcy5cjc15A86i/aNxHhB5eU7dd20QsbP0VLAf9e38+SLlsnqCCyecx3xqfGofhmX05h1J9fKRYWxw+luA==}
     engines: {node: '>=20.0.0'}
@@ -2647,8 +2650,8 @@ packages:
     engines: {node: '>=0.10.0'}
     hasBin: true
 
-  electron-to-chromium@1.5.517:
-    resolution: {integrity: sha512-xLabu7/GolFWpERFLb/RNIVTAsOEmMfWHcCwFnv0I5yqs9O5FMpMxrmSiceqan+qmqLP9JxM9BLVB0TCzVGAqw==}
+  electron-to-chromium@1.5.515:
+    resolution: {integrity: sha512-WF3ablRiaduQgpJUG2CaaZE/mE9KoJJoe7vbcZ8SgxD1eo3iSEANlgo7UOl34qFxhsFjxq+/9AISR3ySEnrdqw==}
 
   enhanced-resolve@5.27.3:
     resolution: {integrity: sha512-2NjfiEb9rnQdwYRribMsOKy+XV7pCs4tMw3Irqmdfw6re4dHxGdTkrbdXH54kdkOy2SOPN191ORPDpWN4K9zQQ==}
@@ -2820,6 +2823,10 @@ packages:
 
   get-tsconfig@4.14.8:
     resolution: {integrity: sha512-aqQA2jGYL4N1yJe7hVWK/XqClvOfnRf5xfUU/cvML3TSVv57LBHrpJmFjnH/6WjNYY8K94nwD51VdtpSmIAfLg==}
+
+  glob@15.0.19:
+    resolution: {integrity: sha512-klfcn3NaIa3/5dgz/1N6tNPZM9MmJEM0i/zTgX1LELogMMDRN8vbWdeuJ8Z6kg2wrQHZ93nTOwvkTqciLPfuPw==}
+    engines: {node: 20 || >=22}
 
   glob@15.0.20:
     resolution: {integrity: sha512-zbhDoU5polLwHCs+HMtGxj9JmcOtIu/hZu1nJ2l5HPpG/63m5/RN+hxbbrkQ482YYTgcOLiU0XL8tTuHACVrzQ==}
@@ -3182,8 +3189,8 @@ packages:
     cpu: [x64, arm64]
     os: [win32]
 
-  node-releases@2.0.72:
-    resolution: {integrity: sha512-DfKVDIpTT6idibqkOHHrgDpjY30KNm2NDr1i4pTFwDxkhS4C+9ydkx0IAV9WVMYc5kBtCsNTgTc2BXPcdRELDw==}
+  node-releases@2.0.71:
+    resolution: {integrity: sha512-cStaBkGexA4a3nKGgUOEwSMTmRkRtj6KQGFAPpa/erYWTA72Hkc63mAP1pAC+TA96cdXdGbX5mKDojzdqRR1Kg==}
     engines: {node: '>=18'}
 
   object-inspect@1.14.0:
@@ -5328,6 +5335,8 @@ snapshots:
 
   '@simplewebauthn/browser@13.3.0': {}
 
+  '@simplewebauthn/browser@14.2.0': {}
+
   '@simplewebauthn/server@13.3.3':
     dependencies:
       '@hexagon/base64': 1.1.28
@@ -5710,8 +5719,8 @@ snapshots:
     dependencies:
       baseline-browser-mapping: 2.11.46
       caniuse-lite: 1.0.30001835
-      electron-to-chromium: 1.5.517
-      node-releases: 2.0.72
+      electron-to-chromium: 1.5.515
+      node-releases: 2.0.71
       update-browserslist-db: 1.4.1(browserslist@4.30.0)
 
   buffer-from@1.1.2: {}
@@ -5828,7 +5837,7 @@ snapshots:
     dependencies:
       jake: 10.9.4
 
-  electron-to-chromium@1.5.517: {}
+  electron-to-chromium@1.5.515: {}
 
   enhanced-resolve@5.27.3:
     dependencies:
@@ -6137,6 +6146,11 @@ snapshots:
   get-tsconfig@4.14.8:
     dependencies:
       resolve-pkg-maps: 1.0.0
+
+  glob@15.0.19:
+    dependencies:
+      minimatch: 11.0.31
+      path-scurry: 4.1.8
 
   glob@15.0.20:
     dependencies:
@@ -6448,7 +6462,7 @@ snapshots:
   napi-windows-process-start-time@0.1.0:
     optional: true
 
-  node-releases@2.0.72: {}
+  node-releases@2.0.71: {}
 
   object-inspect@1.14.0: {}
 
@@ -7200,7 +7214,7 @@ snapshots:
       eta: 4.6.2
       fast-json-stable-stringify: 2.1.0
       fs-extra: 9.1.0
-      glob: 15.0.20
+      glob: 15.0.19
       pretty-bytes: 5.6.0
       rollup: 4.71.1
       source-map: 0.8.0
