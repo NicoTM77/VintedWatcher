@@ -67,7 +67,7 @@ function page({ business = false, currency = 'EUR', pickup = false, ld = true } 
     .join('')
   const product = { '@type': 'Product', name: 'Blaue Kanne', image: PHOTO, color: 'Rot' }
   return `<html><head><meta property="og:title" content="Blaue Kanne &amp; Deckel | Vinted"/>
-    <meta property="og:image" content="${PHOTO.replace('&', '&amp;')}"/>
+    <meta property="og:image" content="${PHOTO.replaceAll('&', '&amp;')}"/>
     ${ld ? `<script type="application/ld+json">${JSON.stringify(product)}</script>` : ''}</head>
     <body>${scripts}</body></html>`
 }

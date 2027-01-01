@@ -10,13 +10,11 @@ const technical = new Set(['id', 'version', 'createdAt', 'updatedAt', 'path', 't
 
 /** Fields that differ, with their value before and after. */
 export function diff(before: Values, after: Values) {
-  const changes: Record<string, [unknown, unknown]> = {}
-  for (const key of Object.keys(after)) {
-    if (technical.has(key)) continue
-    const [a, b] = [before[key] ?? null, after[key] ?? null]
-    if (JSON.stringify(a) !== JSON.stringify(b)) changes[key] = [a, b]
-  }
-  return changes
+  const changes = Object.keys(after)
+    .filter((key) => !technical.has(key))
+    .map((key) => [key, [before[key] ?? null, after[key] ?? null]] as [string, [unknown, unknown]])
+    .filter(([, [a, b]]) => JSON.stringify(a) !== JSON.stringify(b))
+  return Object.fromEntries(changes)
 }
 
 /** Writes to the change log, in the same transaction as the change. Without a difference nothing is written. */
