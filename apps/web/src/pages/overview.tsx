@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { PurchaseGap, SaleGap, SaleStatus } from '@vw/shared'
-import { ShieldAlert } from 'lucide-react'
+import { Link2, ShieldAlert } from 'lucide-react'
 import { api, queries } from '../api.ts'
 import { deviceName } from '../device.ts'
 import { useI18n } from '../i18n.tsx'
@@ -91,6 +91,10 @@ export function OverviewPage() {
       <div className="grid grid-cols-2 gap-3">
         <LinkButton to="/purchases/new">{t.newPurchase}</LinkButton>
         <LinkButton to="/sales/new">{t.newSale}</LinkButton>
+        <LinkButton look="secondary" className="col-span-2" to="/purchases/new" search={{ link: true }}>
+          <Link2 size={18} aria-hidden />
+          {t.byLinkTitle}
+        </LinkButton>
       </div>
       <Card title={t.toDo}>
         {open === 0 && <p className={muted}>{t.allDone}</p>}

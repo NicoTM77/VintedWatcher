@@ -10,13 +10,15 @@ import { registerAuth } from './auth/routes.ts'
 import { accountExists } from './auth/setup-code.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db/index.ts'
+import { type Http, http } from './listings/http.ts'
+import { createListings } from './listings/index.ts'
 import { Problem } from './problem.ts'
 import { openFileStore } from './records/files.ts'
 import { registerRecords } from './records/routes.ts'
 
 export const VERSION = process.env.APP_VERSION || 'development'
 
-export async function buildApp(config: Config, db: Db) {
+export async function buildApp(config: Config, db: Db, outgoing: Http = http) {
   const app = Fastify({
     logger: { level: config.logLevel },
     // Requests are not logged one by one. Errors and failed logins are.
@@ -86,7 +88,12 @@ export async function buildApp(config: Config, db: Db) {
     auth: createAuth(config, db),
     limiter: new LoginLimiter(),
   })
-  await registerRecords(app, { db, files: await openFileStore(config.dataDir), requireFull })
+  await registerRecords(app, {
+    db,
+    files: await openFileStore(config.dataDir),
+    listings: createListings(config, outgoing),
+    requireFull,
+  })
 
   const webDir = config.webDir
   if (webDir && existsSync(webDir)) {

@@ -69,8 +69,9 @@ To be confirmed with a tax adviser, because the answers change the figures:
 | 2.1 | Buying and selling price side by side, reminders to offer an item, linking purchases and sales by hand |
 | 2.2 | Table with all purchase and sale details per item, payment method, Eigenbeleg as a kind of file |
 | 2.3 | Figures of a year per month, form for an Eigenbeleg as PDF, details of the seller on arrival, own title for a listing |
-| 2.4 | Dashboard. The requirements are collected with the user after testing milestone 2 and then added to [01-requirements.md](01-requirements.md#screens) |
-| 3 | Link import and sharing from the iPhone |
+| 2.4 | Purchases by link from Vinted and eBay |
+| 2.5 | Dashboard. The requirements are collected with the user after testing milestone 2 and then added to [01-requirements.md](01-requirements.md#screens) |
+| 3 | Sharing a listing from the iPhone directly into the app |
 | 4 | Import of Vinted files and workbooks with bulk review |
 | 5 | Ledger, VAT and margin scheme, reports, exports, year lock, self-issued receipts |
 | 6 | Nightly backup, restore test, memory measurement, release 1.0.0 |

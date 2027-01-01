@@ -108,7 +108,7 @@ Real files never belong in the repository. Tests use invented data.
 
 | Screen | Purpose |
 | --- | --- |
-| Dashboard | Parcels to send, missing receipts, year totals, turnover limit. Below them are the figures of a year, see below. Further wishes follow in milestone 2.4 |
+| Dashboard | Parcels to send, missing receipts, year totals, turnover limit. Below them are the figures of a year, see below. Further wishes follow in milestone 2.5 |
 | Add | Link field, manual entry, camera |
 | Items | Stock list with search and filters |
 | Purchases, Sales | Lists by status, detail page with files and history |

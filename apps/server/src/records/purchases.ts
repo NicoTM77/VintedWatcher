@@ -176,7 +176,7 @@ export async function getPurchase(db: Db, id: string): Promise<PurchaseDetail> {
   return { ...fields, ...toRow(raw), items, attachments }
 }
 
-type ItemInput = z.output<typeof purchaseCreateSchema>['items'][number]
+type ItemInput = z.output<typeof purchaseUpdateSchema>['items'][number]
 function costs(total: number | null, items: ItemInput[]) {
   const shares = allocate(
     total,
@@ -189,7 +189,7 @@ function costs(total: number | null, items: ItemInput[]) {
 async function insertItems(
   tx: Tx,
   purchaseId: string,
-  entries: { title: string; scope: ItemInput['scope']; costCents: number | null; position: number }[],
+  entries: Omit<typeof item.$inferInsert, 'number' | 'purchaseId'>[],
 ) {
   if (entries.length === 0) return []
   const numbers = await nextNumbers(tx, entries.length)
@@ -211,15 +211,14 @@ export async function createPurchase(tx: Tx, input: z.output<typeof purchaseCrea
   const rows = await insertItems(
     tx,
     row.id,
-    items.map(({ title, scope }, position) => ({
-      title,
-      scope,
+    items.map(({ id: _, ...fields }, position) => ({
+      ...fields,
       position,
       costCents: shares[position] ?? null,
     })),
   )
   if (offer) await createDrafts(tx, rows)
-  return row.id
+  return { id: row.id, itemIds: rows.map((r) => r.id) }
 }
 
 export async function lockPurchase(tx: Tx, id: string, version: number) {

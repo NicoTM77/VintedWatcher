@@ -6,9 +6,9 @@ Import is a convenience. Every field can be entered by hand, and a failed import
 
 | Way | Platform |
 | --- | --- |
-| Paste into the Add screen | All |
-| Apple Shortcut in the share menu that opens the Add screen with the link | iPhone and iPad. Needed because [iOS does not support share targets for web apps](https://caniuse.com/wf-app-share-targets). Set up once per device |
-| Share from the Vinted or eBay app to the installed PWA | Android. Uses the Web Share Target feature |
+| "Add by link" on the dashboard and above the purchases. Opens a dialog for the link | All. Available |
+| Apple Shortcut in the share menu that opens the Add screen with the link. Planned | iPhone and iPad. Needed because [iOS does not support share targets for web apps](https://caniuse.com/wf-app-share-targets). Set up once per device |
+| Share from the Vinted or eBay app to the installed PWA | Android. Uses the Web Share Target feature. Planned |
 
 Shared text often contains words around the link, so the app extracts the link. Tracking parameters are removed before it is stored.
 
@@ -16,9 +16,10 @@ Shared text often contains words around the link, so the app extracts the link. 
 
 1. The server recognises the platform and item number.
 2. It warns if this item number has already been recorded.
-3. It requests the data once and shows a preview. Nothing is saved yet.
-4. The user corrects and completes the fields, then saves.
-5. The main listing photo is saved locally, because listings disappear.
+3. It requests the data once. Meanwhile the dialog shows that it is working, and it can be cancelled. Nothing is saved yet.
+4. If it worked, the form opens filled in. A summary shows what was found and what is missing. If not, the dialog gives the reason and offers to try again or to go on by hand with link and item number.
+5. The user corrects and completes the fields, then saves.
+6. The main photo is saved with the item, because listings disappear.
 
 There is no background polling, crawling or login to either platform. The app reads public item pages only, never account data.
 
@@ -26,19 +27,21 @@ There is no background polling, crawling or login to either platform. The app re
 
 Vinted has an API for [selected Pro sellers](https://pro-docs.svc.vinted.com). VintedWatcher deliberately does not use it, so that it works without any account. It reads the public item page.
 
-Tested on 2027-01-01 with one item on `vinted.de`, using a single plain request. The page answered normally (HTTP 200, about 1.7 MB) and contained a structured JSON-LD product block.
+Tested on 2027-01-01 from a home connection with plain requests. The pages answered normally (HTTP 200, about 1.7 MB). Besides a JSON-LD product block, which sold items lack, they contain the data that the page itself is built from.
 
-| Field | Found in the structured data |
+| Field | Found |
 | --- | --- |
 | Title, description, brand, category, colour, condition | Yes |
-| Price and currency | Yes. Probably the listed price without buyer protection; to be confirmed |
-| Availability | Yes |
+| Price and currency | Yes, the listed price without buyer protection. Amounts in other currencies are only noted |
+| Buyer protection | Yes |
+| Shipping | The cheapest option |
 | Main photo | Yes |
-| Size | No |
-| Seller name or address | No |
-| Price actually paid, shipping, fees | No |
+| Size, material | Yes, if the seller entered them. The material is added to the description |
+| Username of the seller, private or professional | Yes |
+| Real name or address of the seller | No |
+| Price actually paid, for example after an offer | No |
 
-The importer reads JSON-LD first and falls back to the page's Open Graph tags (title, description, photo).
+The importer combines the page data, JSON-LD and the Open Graph tags (title, description, photo). The page data is not a documented interface. If Vinted changes it, fields stay empty until the importer is adapted.
 
 Constraints:
 
@@ -54,8 +57,9 @@ eBay's `robots.txt` prohibits automated access to its pages without permission. 
 - The item number is taken from links such as `ebay.de/itm/123456789012` and looked up with `getItemByLegacyId` for marketplace `EBAY_DE`.
 - The API describes title, price, shipping options, condition, photos, seller, category and end date.
 - The access token is kept until it expires. The [default limit is 5,000 calls per day](https://developer.ebay.com/develop/get-started/api-call-limits), far above the need here.
-- Short links from the eBay app contain no item number. The app asks for the full link unless testing finds a permitted way to resolve them.
-- Listings with several variations may need a different API call. This is part of the milestone 0 test.
+- Short links from the eBay app contain no item number. The app asks for the full link.
+- Listings with several variations need a link in which one is chosen (`?var=`).
+- Built from the documentation and tested with invented answers only. A test with real keys is still open.
 
 ## Limits on outgoing requests
 
@@ -63,7 +67,7 @@ The server opens addresses supplied by a user, so these limits apply to every re
 
 - HTTPS only, to an explicit list of Vinted and eBay hosts and their image servers.
 - Addresses that resolve to private or local networks are refused.
-- At most 3 redirects, 10 seconds and 5 MB for a page or 10 MB for a photo.
+- At most 3 redirects, 10 seconds and 5 MB for a page or a photo.
 - Imported text is treated as untrusted and displayed as plain text only.
 
 ## Tests

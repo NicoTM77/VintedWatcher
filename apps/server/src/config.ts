@@ -20,6 +20,8 @@ const schema = z.object({
   WEB_DIR: z.string().optional(),
   DATA_DIR: z.string().default('data'),
   MIGRATIONS_DIR: z.string().optional(),
+  EBAY_CLIENT_ID: z.string().trim().default(''),
+  EBAY_CLIENT_SECRET: z.string().trim().default(''),
   LOGIN_HISTORY_DAYS: z.coerce.number().int().min(1).default(365),
 })
 
@@ -40,6 +42,8 @@ export interface Config {
   dataDir: string
   migrationsDir: string | undefined
   loginHistoryDays: number
+  /** Access to eBay's interface. Without it, purchases from eBay are entered by hand. */
+  ebay: { id: string; secret: string } | null
 }
 
 const isIpAddress = (host: string) => /^[\d.]+$/.test(host) || host.startsWith('[')
@@ -60,6 +64,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
         'Use https, or set ALLOW_HTTP=true for testing in a trusted network.',
     )
   }
+  if (Boolean(e.EBAY_CLIENT_ID) !== Boolean(e.EBAY_CLIENT_SECRET))
+    throw new Error('EBAY_CLIENT_ID and EBAY_CLIENT_SECRET are only useful together.')
   return {
     databaseUrl: e.DATABASE_URL,
     origin: url.origin,
@@ -78,5 +84,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     dataDir: resolve(e.DATA_DIR),
     migrationsDir: e.MIGRATIONS_DIR || undefined,
     loginHistoryDays: e.LOGIN_HISTORY_DAYS,
+    ebay: e.EBAY_CLIENT_ID ? { id: e.EBAY_CLIENT_ID, secret: e.EBAY_CLIENT_SECRET } : null,
   }
 }

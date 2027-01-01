@@ -1,6 +1,8 @@
 import { useInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import {
+  type Listing,
+  type ListingResult,
   MAX_ITEMS,
   NOT_STATED,
   type PaymentMethod,
@@ -14,7 +16,7 @@ import {
   splitEqually,
   today,
 } from '@vw/shared'
-import { Plus, X } from 'lucide-react'
+import { Link2, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { api, queries } from '../api.ts'
 import { useI18n } from '../i18n.tsx'
@@ -51,6 +53,7 @@ import {
 import { ItemLine } from './items.tsx'
 import { LinkButton } from './links.tsx'
 import { countsOf, Rows } from './list.tsx'
+import { LinkDialog, ListingSummary, photoFile } from './listing.tsx'
 import { SelfReceiptDialog } from './self-receipt.tsx'
 import { SupplierFields, supplierInput, supplierOf } from './supplier.tsx'
 import { Trade, TradeCard } from './trade.tsx'
@@ -66,10 +69,16 @@ export function PurchasesPage() {
   return (
     <div className="space-y-4">
       <PageTitle title={t.purchases}>
-        <LinkButton to="/purchases/new">
-          <Plus size={18} aria-hidden />
-          {t.newPurchase}
-        </LinkButton>
+        <span className="flex flex-wrap gap-2">
+          <LinkButton look="secondary" to="/purchases/new" search={{ link: true }}>
+            <Link2 size={18} aria-hidden />
+            {t.byLink}
+          </LinkButton>
+          <LinkButton to="/purchases/new">
+            <Plus size={18} aria-hidden />
+            {t.newPurchase}
+          </LinkButton>
+        </span>
       </PageTitle>
       <SearchField value={filters.q ?? ''} onSearch={(q) => filter({ q: q || undefined })} />
       {filters.missing && (
@@ -143,6 +152,7 @@ const detailRoute = getRouteApi('/purchases/$id')
 export function PurchasePage() {
   const { t, money, day } = useI18n()
   const { id } = detailRoute.useParams()
+  const { photo } = detailRoute.useSearch()
   const { data: p } = useSuspenseQuery(queries.purchase(id))
   const [dialog, setDialog] = useState<'received' | 'other' | 'receipt' | null>(null)
   const onItsWay = p.status === 'ordered' || p.status === 'shipped'
@@ -154,6 +164,7 @@ export function PurchasePage() {
           {t.edit}
         </LinkButton>
       </PageTitle>
+      {photo === 'missing' && <ErrorText error="PHOTO_NOT_SAVED" />}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="flex flex-wrap gap-1">
@@ -319,12 +330,25 @@ interface ItemEntry {
   title: string
   scope: Scope
   cost: string
+  /** From the listing. Saved with the item and edited there. */
+  details?: ItemDetails
 }
+type ItemDetails = Pick<Listing, 'description' | 'brand' | 'category' | 'size' | 'color' | 'condition'>
 let lastKey = 0
 const newEntry = (scope: Scope = 'business'): ItemEntry => ({ key: ++lastKey, title: '', scope, cost: '' })
 
+/** With a link, the form appears only after the listing was read, so that nothing entered is replaced. */
 export function NewPurchasePage() {
-  return <PurchaseForm />
+  const { link } = getRouteApi('/purchases/new').useSearch()
+  const navigate = useNavigate()
+  const [found, setFound] = useState<ListingResult | null>(null)
+  if (link && !found)
+    return <LinkDialog onDone={setFound} onClose={() => navigate({ to: '/purchases', replace: true })} />
+  return <PurchaseForm {...(link && found ? { found } : {})} />
+}
+const entryOf = (listing: Listing): ItemEntry => {
+  const { title, description, brand, category, size, color, condition } = listing
+  return { ...newEntry(), title, details: { description, brand, category, size, color, condition } }
 }
 export function EditPurchasePage() {
   const { id } = getRouteApi('/purchases/$id/edit').useParams()
@@ -338,31 +362,32 @@ const equalSplit = (p: PurchaseDetail) => {
   return p.items.every((item, i) => item.costCents === equal[i])
 }
 
-function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
+function PurchaseForm({ purchase: p, found }: { purchase?: PurchaseDetail; found?: ListingResult }) {
   const { t, money, moneyInput } = useI18n()
   const navigate = useNavigate()
   const fee = (cents: number | undefined) => (cents ? moneyInput(cents) : '')
+  const listing = found?.listing
   const form = useForm({
-    source: (p?.source ?? 'vinted') as string,
+    source: (p?.source ?? found?.source ?? 'vinted') as string,
     status: 'ordered' as string,
     orderedOn: p?.orderedOn ?? today(),
     receivedOn: p?.receivedOn ?? today(),
-    goods: moneyInput(p?.goodsCents ?? null),
-    shipping: fee(p?.shippingCents),
-    fee: fee(p?.feeCents),
+    goods: moneyInput(p?.goodsCents ?? listing?.goodsCents ?? null),
+    shipping: fee(p?.shippingCents ?? listing?.shippingCents ?? 0),
+    fee: fee(p?.feeCents ?? listing?.feeCents ?? 0),
     sellerShipping: fee(p?.sellerShippingCents),
     otherCosts: fee(p?.otherCents),
     inputVat: moneyInput(p?.inputVatCents ?? null),
     place: p?.place ?? '',
     paymentMethod: (p?.paymentMethod ?? '') as string,
-    supplierVatType: (p?.supplierVatType ?? 'unknown') as string,
-    supplierName: p?.supplierName ?? '',
-    supplierAddress: p?.supplierAddress ?? '',
-    supplierUsername: p?.supplierUsername ?? '',
-    sourceUrl: p?.sourceUrl ?? '',
-    externalId: p?.externalId ?? '',
-    originalCurrency: p?.originalCurrency ?? '',
-    originalAmount: moneyInput(p?.originalAmountCents ?? null),
+    supplierVatType: (p?.supplierVatType ?? listing?.supplierVatType ?? 'unknown') as string,
+    supplierName: p?.supplierName ?? listing?.supplierName ?? '',
+    supplierAddress: p?.supplierAddress ?? listing?.supplierAddress ?? '',
+    supplierUsername: p?.supplierUsername ?? listing?.supplierUsername ?? '',
+    sourceUrl: p?.sourceUrl ?? found?.sourceUrl ?? '',
+    externalId: p?.externalId ?? found?.externalId ?? '',
+    originalCurrency: p?.originalCurrency ?? listing?.original?.currency ?? '',
+    originalAmount: moneyInput(p?.originalAmountCents ?? listing?.original?.cents ?? null),
     refund: moneyInput(p?.refundCents ?? null),
     refundOn: p?.refundOn ?? '',
     notes: p?.notes ?? '',
@@ -376,7 +401,7 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
         title: i.title,
         scope: i.scope,
         cost: moneyInput(i.costCents),
-      })) ?? [newEntry()],
+      })) ?? [listing ? entryOf(listing) : newEntry()],
   )
   const [bundle, setBundle] = useState(items.length > 1)
   const [offer, setOffer] = useState(false)
@@ -417,7 +442,8 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
         refundCents: parseCents(v.refund),
         refundOn: v.refundOn || null,
         notes: v.notes,
-        items: items.map(({ id, title, scope, cost }) => ({
+        items: items.map(({ id, title, scope, cost, details }) => ({
+          ...details,
           ...(id ? { id } : {}),
           title,
           scope,
@@ -426,18 +452,29 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
       }
       if (p) {
         await api.updatePurchase(p.id, { ...fields, version: p.version })
-        return p.id
+        return { id: p.id }
       }
       const status = v.status as 'ordered' | 'shipped' | 'received'
-      return (await api.createPurchase({ ...fields, status, offer })).id
+      const { id, itemIds } = await api.createPurchase({ ...fields, status, offer })
+      const photo = found && photoFile(found)
+      if (!photo) return { id }
+      // The purchase is saved already. Without the photo it only needs a notice.
+      const [itemId, ...others] = itemIds
+      const saved = await (itemId && others.length === 0
+        ? api.upload('item', itemId, 'listing_photo', photo)
+        : api.upload('purchase', id, 'listing_photo', photo)
+      ).catch(() => null)
+      return { id, photo: saved ? undefined : ('missing' as const) }
     },
-    (id) => navigate({ to: '/purchases/$id', params: { id }, replace: true }),
+    ({ id, photo }: { id: string; photo?: 'missing' | undefined }) =>
+      navigate({ to: '/purchases/$id', params: { id }, search: photo ? { photo } : {}, replace: true }),
   )
 
   const first = items[0]
   return (
     <form className="mx-auto max-w-2xl space-y-4" onSubmit={submit(() => saving.mutate(undefined))}>
       <PageTitle title={p ? t.edit : t.newPurchase} />
+      {found && <ListingSummary result={found} />}
       <Card>
         <div className="space-y-4">
           {!bundle && first && (
@@ -610,7 +647,10 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
         </div>
       </Card>
 
-      <details className="rounded-xl border border-stone-200 bg-white p-4 sm:px-5 dark:border-stone-700 dark:bg-stone-800">
+      <details
+        open={Boolean(listing?.original)}
+        className="rounded-xl border border-stone-200 bg-white p-4 sm:px-5 dark:border-stone-700 dark:bg-stone-800"
+      >
         <summary className="cursor-pointer text-lg font-semibold">{t.moreDetails}</summary>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Field label={t.link} type="url" required={false} autoComplete="off" {...form.bind('sourceUrl')} />

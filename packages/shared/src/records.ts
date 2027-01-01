@@ -143,6 +143,12 @@ const supplier = {
   supplierAddress: text(500),
   supplierUsername: text(100),
 }
+const purchaseItem = z.object({
+  id: z.uuid().optional(),
+  title,
+  scope: z.enum(scopes).default('business'),
+  costCents: amount,
+})
 const purchaseFields = z.object({
   source: z.enum(purchaseSources),
   sourceUrl: url,
@@ -169,19 +175,19 @@ const purchaseFields = z.object({
     .default(null),
   originalAmountCents: amount,
   notes: text(5000),
-  items: z
-    .array(
-      z.object({
-        id: z.uuid().optional(),
-        title,
-        scope: z.enum(scopes).default('business'),
-        costCents: amount,
-      }),
-    )
-    .min(1)
-    .max(MAX_ITEMS),
+  items: z.array(purchaseItem).min(1).max(MAX_ITEMS),
 })
+/** What a listing says about an item. */
+const itemDetails = {
+  description: text(5000),
+  brand: text(100),
+  category: text(100),
+  size: text(50),
+  color: text(50),
+  condition: text(100),
+}
 export const purchaseCreateSchema = purchaseFields.extend({
+  items: z.array(purchaseItem.extend(itemDetails)).min(1).max(MAX_ITEMS),
   status: z.enum(['ordered', 'shipped', 'received']),
   /** Also creates a sale with the status `draft` for every item. */
   offer: z.boolean().default(false),
@@ -212,15 +218,7 @@ export const selfReceiptSchema = z.object({
   version,
 })
 
-const itemFields = z.object({
-  title,
-  description: text(5000),
-  brand: text(100),
-  category: text(100),
-  size: text(50),
-  color: text(50),
-  condition: text(100),
-})
+const itemFields = z.object({ title, ...itemDetails })
 /** Creates a private item. Other items come from a purchase or are named in a sale. */
 export const itemCreateSchema = itemFields
 export const itemUpdateSchema = itemFields.extend({ version })

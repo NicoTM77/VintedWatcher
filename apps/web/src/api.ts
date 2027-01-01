@@ -12,6 +12,7 @@ import {
   type ItemRow,
   type ItemState,
   type ItemUpdate,
+  type ListingResult,
   type LoginNotices,
   MAX_FILE_BYTES,
   type Me,
@@ -195,7 +196,8 @@ export const api = {
   createAccount: (input: SalesAccountInput) => post('/api/v1/sales-accounts', input),
   updateAccount: (id: string, input: SalesAccountInput) =>
     request('PUT', `/api/v1/sales-accounts/${id}`, input),
-  createPurchase: (input: PurchaseCreate) => post<{ id: string }>('/api/v1/purchases', input),
+  createPurchase: (input: PurchaseCreate) =>
+    post<{ id: string; itemIds: string[] }>('/api/v1/purchases', input),
   updatePurchase: (id: string, input: PurchaseUpdate) => request('PUT', `/api/v1/purchases/${id}`, input),
   setPurchaseStatus: (id: string, input: PurchaseStatusInput) =>
     post(`/api/v1/purchases/${id}/status`, input),
@@ -212,6 +214,14 @@ export const api = {
   changeScope: (owner: 'items' | 'sales', id: string, input: ScopeChange) =>
     post(`/api/v1/${owner}/${id}/scope`, input),
   voidFile: (id: string, reason: string) => post(`/api/v1/attachments/${id}/void`, { reason }),
+  /** Reads a public listing. Nothing is saved yet. */
+  readListing: (text: string, signal: AbortSignal) =>
+    send<ListingResult>('/api/v1/listing', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text }),
+      signal,
+    }),
   async upload(owner: AttachmentOwner, id: string, kind: AttachmentKind, file: File) {
     // Checked here as well, so that a large file is not sent for nothing.
     if (file.size > MAX_FILE_BYTES) throw new ApiError(413, 'FILE_TOO_LARGE')

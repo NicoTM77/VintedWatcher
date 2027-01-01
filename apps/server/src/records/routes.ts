@@ -6,6 +6,7 @@ import {
   itemLinkSchema,
   itemQuerySchema,
   itemUpdateSchema,
+  listingRequestSchema,
   MAX_FILE_BYTES,
   noPurchaseSchema,
   type Overview,
@@ -30,6 +31,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { Db } from '../db/index.ts'
 import { purchase, sale, salesAccount } from '../db/schema.ts'
+import type { Listings } from '../listings/index.ts'
 import { notFound, Problem, parse } from '../problem.ts'
 import { audit, history } from './audit.ts'
 import { type FileStore, voidAttachment } from './files.ts'
@@ -61,6 +63,7 @@ import { yearFigures } from './year.ts'
 interface Deps {
   db: Db
   files: FileStore
+  listings: Listings
   requireFull: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>
 }
 
@@ -71,7 +74,7 @@ const uploadSchema = z.object({
   kind: z.enum(attachmentKinds),
 })
 
-export async function registerRecords(app: FastifyInstance, { db, files, requireFull }: Deps) {
+export async function registerRecords(app: FastifyInstance, { db, files, listings, requireFull }: Deps) {
   await app.register(
     async (api) => {
       // Runs before the body is read, for every route in this block. None can be forgotten.
@@ -117,11 +120,14 @@ export async function registerRecords(app: FastifyInstance, { db, files, require
         return { id }
       })
 
+      // POST, because a pasted link does not belong into addresses that end up in logs.
+      api.post('/listing', (req) => listings(db, parse(listingRequestSchema, req.body).text, req.log))
+
       api.get('/purchases', (req) => listPurchases(db, parse(purchaseQuerySchema, req.query)))
       api.get('/purchases/:id', (req) => getPurchase(db, idOf(req)))
       api.post('/purchases', async (req, reply) => {
         const input = parse(purchaseCreateSchema, req.body)
-        return reply.code(201).send({ id: await db.transaction((tx) => createPurchase(tx, input)) })
+        return reply.code(201).send(await db.transaction((tx) => createPurchase(tx, input)))
       })
       api.put('/purchases/:id', async (req) => {
         const input = parse(purchaseUpdateSchema, req.body)

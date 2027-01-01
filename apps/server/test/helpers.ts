@@ -9,6 +9,7 @@ import { buildApp } from '../src/app.ts'
 import { createSetupCode } from '../src/auth/setup-code.ts'
 import { loadConfig } from '../src/config.ts'
 import { connect, runMigrations } from '../src/db/index.ts'
+import type { Http } from '../src/listings/http.ts'
 
 const ADMIN_URL =
   process.env.TEST_DATABASE_URL ?? 'postgres://vintedwatcher:development@127.0.0.1:54329/vintedwatcher'
@@ -23,8 +24,13 @@ export const baseEnv = {
   LOG_LEVEL: 'silent',
 }
 
+/** Tests never contact other servers. */
+const offline: Http = async ({ url }) => {
+  throw new Error(`a test tried to contact ${url.host}`)
+}
+
 /** Starts the app on its own empty database. */
-export async function startApp(env: NodeJS.ProcessEnv = {}) {
+export async function startApp(env: NodeJS.ProcessEnv = {}, outgoing?: Http) {
   const name = `vw_test_${randomBytes(6).toString('hex')}`
   const admin = new pg.Client({ connectionString: ADMIN_URL })
   await admin.connect()
@@ -36,7 +42,7 @@ export async function startApp(env: NodeJS.ProcessEnv = {}) {
   const config = loadConfig({ ...baseEnv, DATABASE_URL: url.href, DATA_DIR: dataDir, ...env })
   const { pool, db } = connect(config.databaseUrl)
   await runMigrations(pool, fileURLToPath(new URL('../migrations', import.meta.url)))
-  const app = await buildApp(config, db)
+  const app = await buildApp(config, db, outgoing ?? offline)
   return {
     app,
     db,
@@ -124,8 +130,8 @@ export async function enrollTotp(t: TestApp, client = new Client(t)) {
 }
 
 /** Starts the app and signs in. The second factor has its own tests. */
-export async function startSignedIn() {
-  const t = await startApp({ REQUIRE_2FA: 'false' })
+export async function startSignedIn(env: NodeJS.ProcessEnv = {}, outgoing?: Http) {
+  const t = await startApp({ REQUIRE_2FA: 'false', ...env }, outgoing)
   await setup(t)
   const client = new Client(t)
   await client.login()

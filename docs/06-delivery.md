@@ -52,7 +52,8 @@ After the first publish, the package visibility must be checked in GitHub and se
 The repository contains a [compose.yaml](../compose.yaml) with the app and PostgreSQL. Both containers are limited to 256 MB, and the app's file system is read-only except for the volume `files`, which holds uploads under `/data`. Later milestones add:
 
 - A volume for backups (`/backup`)
-- `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET`
+
+Links from eBay can only be read with `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET`. The operator creates them for free in the [eBay developer program](https://developer.ebay.com). Vinted needs no keys. The app container needs access to the internet for both.
 
 Secrets live in an `.env` file that Git ignores. The repository contains only `.env.example`. The database has no public port.
 

@@ -170,8 +170,19 @@ const routes = [
       missing: oneOf(purchaseGaps, s.missing),
     }),
   }),
-  createRoute({ getParentRoute: () => root, path: '/purchases/new', component: NewPurchasePage }),
-  createRoute({ getParentRoute: () => root, path: '/purchases/$id', component: PurchasePage }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/purchases/new',
+    component: NewPurchasePage,
+    /** Starts with the link of a listing. */
+    validateSearch: (s: Search): { link?: true } => (s.link === true ? { link: true } : {}),
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/purchases/$id',
+    component: PurchasePage,
+    validateSearch: (s: Search): { photo?: 'missing' } => (s.photo === 'missing' ? { photo: 'missing' } : {}),
+  }),
   createRoute({ getParentRoute: () => root, path: '/purchases/$id/edit', component: EditPurchasePage }),
   createRoute({
     getParentRoute: () => root,
