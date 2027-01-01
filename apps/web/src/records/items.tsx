@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { type ItemDetail, type ItemRow, scopes } from '@vw/shared'
+import { useState } from 'react'
 import { api, queries } from '../api.ts'
 import { useI18n } from '../i18n.tsx'
 import { Button, Card, ErrorText, Field, TextArea } from '../ui.tsx'
@@ -22,6 +23,7 @@ import {
 } from './common.tsx'
 import { LinkButton } from './links.tsx'
 import { countsOf, Rows } from './list.tsx'
+import { LinkDialog, Origin, OriginBadges, SaleLink, Trade, TradeCard } from './trade.tsx'
 
 export function ScopeFilter({
   value,
@@ -86,7 +88,8 @@ export function ItemsPage() {
   )
 }
 
-export function ItemLine({ item }: { item: ItemRow }) {
+/** Without `trade` the prices are left out, because they are shown right above. */
+export function ItemLine({ item, trade = true }: { item: ItemRow; trade?: boolean }) {
   const { t, money } = useI18n()
   return (
     <span className="flex items-center gap-3">
@@ -95,7 +98,7 @@ export function ItemLine({ item }: { item: ItemRow }) {
         <span className="flex items-baseline justify-between gap-3">
           <span className="truncate font-medium">{item.title}</span>
           <span className="shrink-0 tabular-nums">
-            {item.costCents === null ? '–' : money(item.costCents)}
+            {item.soldCents === null && item.boughtCents !== null && money(item.boughtCents)}
           </span>
         </span>
         <span className={`block truncate ${muted}`}>
@@ -104,7 +107,9 @@ export function ItemLine({ item }: { item: ItemRow }) {
         <span className="flex flex-wrap gap-1">
           <Badge status={item.state}>{t.itemStates[item.state]}</Badge>
           <PrivateBadge scope={item.scope} />
+          <OriginBadges item={item} />
         </span>
+        {trade && <Trade bought={item.boughtCents} sold={item.soldCents} />}
       </span>
     </span>
   )
@@ -114,19 +119,29 @@ export function ItemPage() {
   const { t, money } = useI18n()
   const { id } = getRouteApi('/items/$id').useParams()
   const { data: item } = useSuspenseQuery(queries.item(id))
-  const inSale = ['offered', 'sold', 'lost'].includes(item.state)
+  const navigate = useNavigate()
+  const [linking, setLinking] = useState(false)
+  const inSale = item.saleId !== null
+  const free = item.state === 'stock' || item.state === 'incoming'
   return (
     <div className="space-y-4">
       <PageTitle title={item.title}>
         <LinkButton look="secondary" to="/items/$id/edit" params={{ id }}>
           {t.edit}
         </LinkButton>
-        {(item.state === 'stock' || item.state === 'incoming') && (
+        {free && !inSale && (
           <LinkButton to="/sales/new" search={{ item: id }}>
             {t.sellItem}
           </LinkButton>
         )}
       </PageTitle>
+      {linking && <LinkDialog item={item} onClose={() => setLinking(false)} />}
+      <TradeCard
+        bought={item.boughtCents}
+        sold={item.soldCents}
+        cost={item.costCents}
+        note={item.noPurchase && `${t.noPurchase}: ${t.noPurchaseReasons[item.noPurchase]}`}
+      />
       <Card title={t.details} action={<Badge status={item.state}>{t.itemStates[item.state]}</Badge>}>
         <Facts
           entries={[
@@ -155,6 +170,7 @@ export function ItemPage() {
                 </Link>
               ),
             ],
+            [t.sale, item.saleId && <SaleLink key="sale" id={item.saleId} />],
             [t.brand, item.brand],
             [t.category, item.category],
             [t.size, item.size],
@@ -163,6 +179,17 @@ export function ItemPage() {
             [t.description, item.description],
           ]}
         />
+        <div className="mt-4 empty:hidden">
+          <Origin
+            item={item}
+            onLinked={(bought) => navigate({ to: '/items/$id', params: { id: bought }, replace: true })}
+          />
+          {item.purchaseId && free && (
+            <Button look="secondary" onClick={() => setLinking(true)}>
+              {t.linkSale}
+            </Button>
+          )}
+        </div>
       </Card>
       {item.sales.length > 0 && (
         <Card title={t.salesOfItem}>

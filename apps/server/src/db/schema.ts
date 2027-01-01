@@ -4,6 +4,7 @@ import type {
   AuthEventType,
   AuthMethod,
   Carrier,
+  NoPurchase,
   Platform,
   PurchaseSource,
   PurchaseStatus,
@@ -21,6 +22,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  pgView,
   text,
   timestamp,
   uniqueIndex,
@@ -224,11 +226,13 @@ export const item = pgTable(
     color: text('color'),
     condition: text('condition'),
     costCents: cents('cost_cents'),
+    /** Set if the item was never bought, for example a gift. */
+    noPurchase: text('no_purchase').$type<NoPurchase>(),
     ...tracked,
   },
   (t) => [
     index('item_purchase_idx').on(t.purchaseId),
-    check('item_business_needs_purchase', sql`${t.scope} = 'private' or ${t.purchaseId} is not null`),
+    check('item_one_origin', sql`${t.purchaseId} is null or ${t.noPurchase} is null`),
   ],
 )
 
@@ -289,6 +293,17 @@ export const saleItem = pgTable(
     index('sale_item_item_idx').on(t.itemId),
   ],
 )
+
+/**
+ * What each item cost and brought in, see migration 0002. Shares of bundles always add up to the
+ * amounts of the purchase and the sale.
+ */
+export const itemTrade = pgView('item_trade', {
+  itemId: uuid('item_id').notNull(),
+  boughtCents: cents('bought_cents'),
+  saleId: uuid('sale_id'),
+  soldCents: cents('sold_cents'),
+}).existing()
 
 export const attachment = pgTable(
   'attachment',

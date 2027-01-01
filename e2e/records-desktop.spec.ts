@@ -32,9 +32,10 @@ test('bundle, private items, bulk steps, return and change history', async ({ pa
     await page.getByRole('link', { name: 'Verkauf erfassen' }).click()
     await page.getByLabel('Suchen').fill(name)
     await page.getByRole('button', { name: new RegExp(name) }).click()
-    // A private item can no longer be added to this sale.
+    // Only further business items can be added to this sale.
     await page.getByText('Weiteren Artikel hinzufügen').click()
-    await expect(page.getByLabel('Oder ein privater Artikel')).toHaveCount(0)
+    await page.getByLabel('Oder ein Artikel, der noch nicht erfasst ist').fill('Deckel')
+    await expect(page.getByText('Privat', { exact: true })).toHaveCount(0)
     await page.getByLabel('Status').selectOption('send_pending')
     await page.getByLabel('Verkaufspreis').fill('20')
     await page.screenshot({ path: 'test-results/sale-form-desktop.png', fullPage: true })

@@ -14,6 +14,7 @@ import {
   type LoginNotices,
   MAX_FILE_BYTES,
   type Me,
+  type NoPurchaseInput,
   type Overview,
   type Page,
   type PurchaseCreate,
@@ -126,6 +127,21 @@ export const queries = {
         get<Page<ItemRow, ItemState>>(withQuery('/api/v1/items', { q, scope, available: '1', limit: '30' })),
       placeholderData: (previous) => previous,
     }),
+  /** What an item can be linked to: entries from sales for a bought item, otherwise bought items. */
+  linkable: (q: string, scope: string, fromPurchase: boolean) =>
+    queryOptions({
+      queryKey: ['linkable', q, scope, fromPurchase],
+      queryFn: () =>
+        get<Page<ItemRow, ItemState>>(
+          withQuery('/api/v1/items', {
+            q,
+            scope,
+            [fromPurchase ? 'unlinked' : 'linkable']: '1',
+            limit: '30',
+          }),
+        ),
+      placeholderData: (previous) => previous,
+    }),
   purchase: (id: string) =>
     queryOptions({
       queryKey: ['purchase', id],
@@ -173,6 +189,8 @@ export const api = {
     post(`/api/v1/purchases/${id}/status`, input),
   createItem: (input: ItemInput) => post<{ id: string }>('/api/v1/items', input),
   updateItem: (id: string, input: ItemUpdate) => request('PUT', `/api/v1/items/${id}`, input),
+  linkItem: (id: string, itemId: string) => post(`/api/v1/items/${id}/link`, { itemId }),
+  setNoPurchase: (id: string, input: NoPurchaseInput) => post(`/api/v1/items/${id}/no-purchase`, input),
   createSale: (input: SaleCreate) => post<{ id: string }>('/api/v1/sales', input),
   updateSale: (id: string, input: SaleUpdate) => request('PUT', `/api/v1/sales/${id}`, input),
   setSaleStatus: (id: string, input: SaleStatusInput) => post(`/api/v1/sales/${id}/status`, input),

@@ -13,11 +13,12 @@ import {
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { Db } from '../db/index.ts'
-import { attachment, item, purchase, saleItem } from '../db/schema.ts'
+import { attachment, item, itemTrade, purchase, saleItem } from '../db/schema.ts'
 import { notFound, Problem } from '../problem.ts'
 import { audit, type Tx } from './audit.ts'
 import { attachmentsOf } from './files.ts'
 import { contains, itemRows, nextNumbers, totals, touched } from './items.ts'
+import { createDrafts, dropDrafts } from './links.ts'
 
 type Purchase = typeof purchase.$inferSelect
 type State = Pick<Purchase, 'status' | 'orderedOn' | 'receivedOn' | 'endedOn' | 'refundCents' | 'refundOn'>
@@ -70,6 +71,11 @@ export const gaps = { receipt: noReceipt, supplier: noSupplier, price: noPrice, 
 const firstItem = (column: string) =>
   sql`(select ${sql.raw(`i.${column}`)} from ${item} i where i.purchase_id = ${col.id} order by i.position, i.number limit 1)`
 
+/** Sums up the items of a purchase that are sold. */
+const soldItems = <T>(expression: string) =>
+  sql<T>`(select (${sql.raw(expression)})::int from ${item} i join ${itemTrade} tr on tr.item_id = i.id
+    where i.purchase_id = ${col.id} and tr.sold_cents is not null)`
+
 const rowFields = {
   id: purchase.id,
   version: purchase.version,
@@ -85,6 +91,11 @@ const rowFields = {
   noReceipt,
   noSupplier,
   noPrice,
+  soldCount: soldItems<number>('count(tr.sold_cents)'),
+  soldCents: soldItems<number | null>('sum(tr.sold_cents)'),
+  soldBoughtCents: soldItems<number | null>(
+    'case when bool_and(tr.bought_cents is not null) then sum(tr.bought_cents) end',
+  ),
   photoId: sql<string | null>`(select a.id from ${attachment} a left join ${item} i on i.id = a.item_id
     where (i.purchase_id = ${col.id} or a.purchase_id = ${col.id}) and a.voided_at is null
     and a.thumbnail_path is not null and a.kind in ('item_photo', 'listing_photo') order by a.created_at limit 1)`,
@@ -160,23 +171,24 @@ async function insertItems(
   purchaseId: string,
   entries: { title: string; scope: ItemInput['scope']; costCents: number | null; position: number }[],
 ) {
-  if (entries.length === 0) return
+  if (entries.length === 0) return []
   const numbers = await nextNumbers(tx, entries.length)
   const rows = await tx
     .insert(item)
     .values(entries.map((entry, i) => ({ ...entry, purchaseId, number: numbers[i] as string })))
     .returning()
   for (const row of rows) await audit(tx, 'item', row.id, 'created', {}, row)
+  return rows
 }
 
 export async function createPurchase(tx: Tx, input: z.output<typeof purchaseCreateSchema>) {
-  const { items, ...fields } = input
+  const { items, offer, ...fields } = input
   const shares = costs(totalOf(fields), items)
   const values = settle({ ...fields, endedOn: null })
   const [row] = await tx.insert(purchase).values(values).returning()
   if (!row) throw new Error('purchase was not saved')
   await audit(tx, 'purchase', row.id, 'created', {}, row)
-  await insertItems(
+  const rows = await insertItems(
     tx,
     row.id,
     items.map(({ title, scope }, position) => ({
@@ -186,6 +198,7 @@ export async function createPurchase(tx: Tx, input: z.output<typeof purchaseCrea
       costCents: shares[position] ?? null,
     })),
   )
+  if (offer) await createDrafts(tx, rows)
   return row.id
 }
 
@@ -237,6 +250,7 @@ export async function updatePurchase(tx: Tx, id: string, input: z.output<typeof 
 async function removeItems(tx: Tx, rows: (typeof item.$inferSelect)[]) {
   if (rows.length === 0) return
   const ids = rows.map((r) => r.id)
+  await dropDrafts(tx, ids)
   const [sold] = await tx
     .select({ id: saleItem.id })
     .from(saleItem)
@@ -269,6 +283,11 @@ export async function setPurchaseStatus(tx: Tx, id: string, input: z.output<type
   const before = await lockPurchase(tx, id, input.version)
   const ended = endedPurchase.includes(input.status)
   if (ended) {
+    const own = await tx.select({ id: item.id }).from(item).where(eq(item.purchaseId, id))
+    await dropDrafts(
+      tx,
+      own.map((i) => i.id),
+    )
     const [inSale] = await tx
       .select({ id: saleItem.id })
       .from(saleItem)

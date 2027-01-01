@@ -38,7 +38,7 @@ test('buy an item, add the receipt, sell it and follow the parcel', async ({ pag
   await page.getByRole('link', { name: 'Verkaufen' }).click()
   await page.getByLabel('Angebotspreis').fill('30')
   await page.getByRole('button', { name: 'Speichern' }).click()
-  await expect(page.getByText('Angeboten', { exact: true })).toBeVisible()
+  await expect(page.getByText('Angeboten', { exact: true }).first()).toBeVisible()
 
   // The next steps work directly from the list.
   const nav = page.getByRole('navigation')

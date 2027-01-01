@@ -17,6 +17,7 @@ export const supplierVatTypes = [
 ] as const
 export const platforms = ['vinted', 'ebay', 'other'] as const
 export const saleStatuses = [
+  'draft',
   'offered',
   'send_pending',
   'sent',
@@ -28,6 +29,8 @@ export const saleStatuses = [
   'lost',
 ] as const
 export const carriers = ['dhl', 'hermes', 'dpd', 'inpost', 'gls', 'ups', 'other'] as const
+/** Why an item has no purchase. Without a reason the purchase is missing. */
+export const noPurchaseReasons = ['own', 'gift', 'other'] as const
 export const itemStates = ['incoming', 'stock', 'offered', 'sold', 'lost', 'gone'] as const
 export const attachmentKinds = [
   'receipt',
@@ -47,14 +50,15 @@ export type PurchaseStatus = (typeof purchaseStatuses)[number]
 export type SupplierVatType = (typeof supplierVatTypes)[number]
 export type Platform = (typeof platforms)[number]
 export type SaleStatus = (typeof saleStatuses)[number]
+export type NoPurchase = (typeof noPurchaseReasons)[number]
 export type Carrier = (typeof carriers)[number]
 export type ItemState = (typeof itemStates)[number]
 export type AttachmentKind = (typeof attachmentKinds)[number]
 export type AttachmentOwner = (typeof attachmentOwners)[number]
 export type AuditEntity = (typeof auditEntities)[number]
 
-/** The usual way of a sale. Everything else ends it early. */
-export const saleSteps = ['offered', 'send_pending', 'sent', 'received', 'completed'] as const
+/** The usual way of a sale. Everything else ends it early. A draft is only a reminder to offer the item. */
+export const saleSteps = ['draft', 'offered', 'send_pending', 'sent', 'received', 'completed'] as const
 /** After these the item is back in stock and can be offered again. */
 export const releasingStatuses: readonly SaleStatus[] = ['withdrawn', 'cancelled', 'returned']
 export const endedPurchase: readonly PurchaseStatus[] = ['cancelled', 'returned']
@@ -142,6 +146,8 @@ const purchaseFields = z.object({
 })
 export const purchaseCreateSchema = purchaseFields.extend({
   status: z.enum(['ordered', 'shipped', 'received']),
+  /** Also creates a sale with the status `draft` for every item. */
+  offer: z.boolean().default(false),
 })
 export const purchaseUpdateSchema = purchaseFields.extend({ version })
 export const purchaseStatusSchema = z.object({
@@ -160,7 +166,7 @@ const itemFields = z.object({
   color: text(50),
   condition: text(100),
 })
-/** Without a purchase only private items can exist, because business goods need a record of origin. */
+/** Creates a private item. Other items come from a purchase or are named in a sale. */
 export const itemCreateSchema = itemFields
 export const itemUpdateSchema = itemFields.extend({ version })
 /** For an item and for a sale with all of its items. */
@@ -171,6 +177,10 @@ export const scopeChangeSchema = z.object({
   valueCents: cents.nullable().default(null),
   version,
 })
+
+/** Connects an item that was only named in a sale with the bought item that it really is. */
+export const itemLinkSchema = z.object({ itemId: z.uuid() })
+export const noPurchaseSchema = z.object({ noPurchase: z.enum(noPurchaseReasons).nullable(), version })
 
 const saleFields = z.object({
   salesAccountId: z.uuid(),
@@ -199,8 +209,13 @@ const saleFields = z.object({
     .array(
       z.union([
         z.object({ itemId: z.uuid(), priceCents: amount }),
-        /** A new private item that was never recorded before. */
-        z.object({ newTitle: title, priceCents: amount }),
+        /** An item that was never recorded before. Its purchase can be linked later. */
+        z.object({
+          newTitle: title,
+          scope: z.enum(scopes).default('private'),
+          noPurchase: z.enum(noPurchaseReasons).nullable().default(null),
+          priceCents: amount,
+        }),
       ]),
     )
     .min(1, 'ITEM_MISSING')
@@ -211,6 +226,7 @@ export const saleUpdateSchema = saleFields.extend({ version })
 export const saleStatusSchema = z.object({
   status: z.enum(saleStatuses),
   date: day,
+  askingCents: cents.nullable().optional(),
   priceCents: cents.optional(),
   creditedCents: cents.optional(),
   refundCents: cents.nullable().optional(),
@@ -220,7 +236,7 @@ export const saleStatusSchema = z.object({
   version,
 })
 export const saleBulkSchema = z.object({
-  status: z.enum(['sent', 'received', 'completed']),
+  status: z.enum(['offered', 'sent', 'received', 'completed']),
   date: day,
   sales: z
     .array(z.object({ id: z.uuid(), version }))
@@ -242,8 +258,12 @@ export const purchaseQuerySchema = z.object({
 export const itemQuerySchema = z.object({
   ...page,
   state: z.enum(itemStates).optional(),
-  /** Only what can be offered: in stock or on its way. */
+  /** Only what can be offered: in stock or on its way, and not part of a sale. */
   available: z.literal('1').optional(),
+  /** Only bought items that a sale can be linked to. */
+  linkable: z.literal('1').optional(),
+  /** Only items without a purchase, unless it is recorded that there is none. */
+  unlinked: z.literal('1').optional(),
   scope: z.enum(scopes).optional(),
 })
 export const saleQuerySchema = z.object({
@@ -251,6 +271,7 @@ export const saleQuerySchema = z.object({
   status: z.enum(saleStatuses).optional(),
   scope: z.enum(scopes).optional(),
   account: z.uuid().optional(),
+  missing: z.literal('purchase').optional(),
 })
 
 export type SalesAccountInput = z.input<typeof salesAccountSchema>
@@ -261,6 +282,7 @@ export type PurchaseStatusInput = z.input<typeof purchaseStatusSchema>
 export type ItemInput = z.input<typeof itemFields>
 export type ItemUpdate = z.input<typeof itemUpdateSchema>
 export type ScopeChange = z.input<typeof scopeChangeSchema>
+export type NoPurchaseInput = z.input<typeof noPurchaseSchema>
 export type SaleInput = z.input<typeof saleFields>
 export type SaleCreate = z.input<typeof saleCreateSchema>
 export type SaleUpdate = z.input<typeof saleUpdateSchema>
@@ -299,18 +321,27 @@ export interface UploadResult extends Attachment {
 
 export interface ItemRow {
   id: string
+  version: number
   number: string
   title: string
   brand: string | null
   size: string | null
   scope: Scope
   state: ItemState
+  /** Share of everything paid, including shipping and fees. */
   costCents: number | null
   purchaseId: string | null
+  noPurchase: NoPurchase | null
+  /** Share of the price paid to the seller, without shipping and fees. The margin is based on it. */
+  boughtCents: number | null
+  /** The sale the item is part of now. */
+  saleId: string | null
+  saleStatus: SaleStatus | null
+  /** What the item brought in, after refunds. Empty until it is sold. */
+  soldCents: number | null
   photoId: string | null
 }
 export interface ItemDetail extends ItemRow {
-  version: number
   description: string | null
   category: string | null
   color: string | null
@@ -331,6 +362,10 @@ export interface PurchaseRow {
   /** Set if at least one item is for the business. */
   hasBusiness: boolean
   missing: ('receipt' | 'supplier' | 'price')[]
+  /** Its items that are sold, with what they cost and brought in. */
+  soldCount: number
+  soldCents: number | null
+  soldBoughtCents: number | null
   photoId: string | null
 }
 export interface PurchaseDetail extends PurchaseRow {
@@ -368,6 +403,12 @@ export interface SaleRow {
   askingCents: number | null
   priceCents: number | null
   shippingChargedCents: number
+  /** Price paid for all items. Empty if it is unknown for one of them. */
+  boughtCents: number | null
+  /** What the sale brought in, after refunds. */
+  soldCents: number | null
+  /** A business item has no purchase, and nothing says that there is none. */
+  missingPurchase: boolean
   hasLabel: boolean
   photoId: string | null
 }
@@ -406,6 +447,8 @@ export interface AuditEntry {
 }
 
 export interface Overview {
+  toOffer: number
+  missingPurchase: number
   toSend: number
   toComplete: number
   incoming: number

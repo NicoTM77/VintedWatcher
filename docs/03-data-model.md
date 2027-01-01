@@ -39,11 +39,14 @@ erDiagram
 | --- | --- |
 | `number` | Readable stock number such as `2027-0042` |
 | `scope` | `business` or `private` |
-| `purchase_id` | Required for business items, optional for private ones |
+| `purchase_id` | Origin of the item. A business item without it is reported as incomplete |
+| `no_purchase` | `own`, `gift`, `other`: the item was never bought. Only without `purchase_id` |
 | `title`, `description`, `brand`, `category`, `size`, `color`, `condition` | Filled from the link where possible |
 | `cost_cents` | Share of the purchase total |
 
 Whether an item is in stock, offered or sold is derived from its purchase and sales. It is not stored twice.
+
+The view `item_trade` gives the buying price and the proceeds of each item. Shares of bundles add up exactly. Refunds are subtracted, and a lost parcel counts with its compensation.
 
 ### sales_account
 
@@ -116,7 +119,7 @@ Every movement of money is one entry. Reports that follow payment dates use only
 2. Tax dates are plain dates in the `Europe/Berlin` time zone. Technical timestamps are stored in UTC.
 3. Item costs add up to the purchase total. Sale shares add up to the sale price. Remaining cents from a split go to the first item.
 4. An item can be in only one active, completed or lost sale at a time. A unique index in the database enforces this.
-5. Purchases, sales, ledger entries and attachments are not deleted once saved. They are cancelled or voided and remain visible. Only an item added by mistake can be removed from its purchase, as long as it was never offered and has no files. Unsaved import previews are discarded.
+5. Purchases, sales, ledger entries and attachments are not deleted once saved. They are cancelled or voided and remain visible. Only an item added by mistake can be removed from its purchase, as long as it was never offered and has no files. Two entries that are only placeholders are removed as well, with a log entry: a `draft` sale that is no longer needed, and an item named in a sale once it is linked to the bought item. Unsaved import previews are discarded.
 6. Every change to these records adds an `audit_log` row in the same transaction. A database trigger rejects updates and deletions on `audit_log`.
 7. A sale and its items have the same scope. An ended sale keeps the scope it had. If a bundle mixes scopes, its payment is split into one ledger entry per scope.
 8. Records that affect a closed VAT period or a locked year cannot be changed. Unlocking requires a reason and is logged.

@@ -5,13 +5,16 @@ import {
   allocate,
   type Carrier,
   type ItemRow,
+  type NoPurchase,
   nextSaleStatus,
+  noPurchaseReasons,
   parseCents,
   releasingStatuses,
   type SaleCreate,
   type SaleDetail,
   type SaleRow,
   type SaleStatus,
+  type Scope,
   saleSteps,
   splitEqually,
   today,
@@ -41,6 +44,7 @@ import {
   muted,
   PageTitle,
   PrivateBadge,
+  ScopeChoice,
   ScopeField,
   SearchField,
   StatusFilter,
@@ -52,8 +56,9 @@ import {
 import { ItemLine, ScopeFilter } from './items.tsx'
 import { LinkButton } from './links.tsx'
 import { countsOf, Rows } from './list.tsx'
+import { Origin, Trade, TradeCard } from './trade.tsx'
 
-type BulkStatus = 'sent' | 'received' | 'completed'
+type BulkStatus = 'offered' | 'sent' | 'received' | 'completed'
 const advance = (status: BulkStatus, sales: { id: string; version: number }[]) =>
   api.advanceSales({ status, date: today(), sales: sales.map(({ id, version }) => ({ id, version })) })
 
@@ -64,7 +69,7 @@ export function SalesPage() {
   const list = useInfiniteQuery(queries.sales(filters))
   const filter = (changes: object) => navigate({ search: (old) => ({ ...old, ...changes }), replace: true })
   const [selection, setSelection] = useState<string[] | null>(null)
-  const [selling, setSelling] = useState<SaleRow | null>(null)
+  const [selling, setSelling] = useState<{ sale: SaleRow; target: SaleStatus } | null>(null)
   const move = useSave(
     ({ status, sales }: { status: BulkStatus; sales: SaleRow[] }) => advance(status, sales),
     () => setSelection(null),
@@ -95,6 +100,16 @@ export function SalesPage() {
         <SearchField value={filters.q ?? ''} onSearch={(q) => filter({ q: q || undefined })} />
         <ScopeFilter value={filters.scope} onChange={(scope) => filter({ scope })} />
       </div>
+      {filters.missing && (
+        <button
+          type="button"
+          className="inline-flex min-h-10 items-center gap-2 rounded-full bg-amber-200 px-3 text-sm font-medium text-amber-950"
+          onClick={() => filter({ missing: undefined })}
+        >
+          {t.missing.purchase}
+          <X size={16} aria-label={t.remove} />
+        </button>
+      )}
       <StatusFilter
         options={t.saleStatuses}
         counts={countsOf(list.data)}
@@ -110,8 +125,8 @@ export function SalesPage() {
             pending={move.isPending}
             onSelect={() => toggle(row.id)}
             onNext={(status) =>
-              status === 'send_pending'
-                ? setSelling(row)
+              status === 'offered' || status === 'send_pending'
+                ? setSelling({ sale: row, target: status })
                 : move.mutate({ status: status as BulkStatus, sales: [row] })
             }
           />
@@ -129,7 +144,7 @@ export function SalesPage() {
           )}
         </div>
       )}
-      {selling && <StatusDialog sale={selling} target="send_pending" onClose={() => setSelling(null)} />}
+      {selling && <StatusDialog {...selling} onClose={() => setSelling(null)} />}
     </div>
   )
 }
@@ -157,7 +172,9 @@ function SaleLine({
       <span className="min-w-0 flex-1 space-y-1">
         <span className="flex items-baseline justify-between gap-3">
           <span className="truncate font-medium">{row.title}</span>
-          {amount !== null && <span className="shrink-0 tabular-nums">{money(amount)}</span>}
+          {row.soldCents === null && amount !== null && (
+            <span className="shrink-0 tabular-nums">{money(amount)}</span>
+          )}
         </span>
         <span className={`block truncate ${muted}`}>
           {row.itemCount > 1 && `${t.andMore(row.itemCount - 1)} · `}
@@ -167,6 +184,7 @@ function SaleLine({
         <span className="flex flex-wrap gap-1">
           <Badge status={row.status}>{t.saleStatuses[row.status]}</Badge>
           <PrivateBadge scope={row.scope} />
+          {row.missingPurchase && <Badge status="missing">{t.missing.purchase}</Badge>}
           {row.hasLabel && row.status === 'send_pending' && (
             <Badge status="offered">
               <Tag size={12} className="mr-1 inline" aria-hidden />
@@ -174,6 +192,7 @@ function SaleLine({
             </Badge>
           )}
         </span>
+        <Trade bought={row.boughtCents} sold={row.soldCents} />
       </span>
     </>
   )
@@ -228,6 +247,7 @@ function StatusDialog({
   const form = useForm({
     status: (target ?? sale.status) as string,
     date: today(),
+    asking: moneyInput(sale.askingCents),
     price: moneyInput(sale.priceCents ?? sale.askingCents),
     credited: '',
     refund: moneyInput(sale.refundCents ?? null),
@@ -238,7 +258,8 @@ function StatusDialog({
   const v = form.values
   const status = v.status as SaleStatus
   const needsPrice =
-    status === 'send_pending' || (sale.priceCents === null && !['offered', 'withdrawn'].includes(status))
+    status === 'send_pending' ||
+    (sale.priceCents === null && !['draft', 'offered', 'withdrawn'].includes(status))
   const expected = (parseCents(v.price) ?? 0) + sale.shippingChargedCents - (sale.refundCents ?? 0)
   const refund = status === 'cancelled' || status === 'returned'
   const goesBack =
@@ -250,6 +271,7 @@ function StatusDialog({
         status,
         date: v.date,
         version: sale.version,
+        ...(status === 'offered' ? { askingCents: parseCents(v.asking) } : {}),
         ...(needsPrice ? { priceCents: parseCents(v.price) ?? undefined } : {}),
         ...(status === 'completed' ? { creditedCents: parseCents(v.credited) ?? expected } : {}),
         ...(refund ? { refundCents: parseCents(v.refund) } : {}),
@@ -270,7 +292,8 @@ function StatusDialog({
             {goesBack && <p className={muted}>{t.clearsLater}</p>}
           </>
         )}
-        <Field label={t.date} type="date" max={today()} {...form.bind('date')} />
+        {status !== 'draft' && <Field label={t.date} type="date" max={today()} {...form.bind('date')} />}
+        {status === 'offered' && <MoneyField label={t.asking} {...form.bind('asking')} />}
         {needsPrice && <MoneyField label={t.price} required {...form.bind('price')} />}
         {status === 'completed' && (
           <MoneyField label={t.credited} {...form.bind('credited')} placeholder={moneyInput(expected)} />
@@ -299,11 +322,17 @@ function ParcelFields({
   )
 }
 
+/** Everything paid for the items, including shipping and fees. */
+const costOf = (s: SaleDetail) =>
+  s.items.some((i) => i.costCents === null) ? null : s.items.reduce((sum, i) => sum + (i.costCents ?? 0), 0)
+
 /** The kind of file that is most likely added next. */
 const kindsFor = (status: SaleStatus): AttachmentKind[] =>
-  status === 'offered' || status === 'send_pending'
-    ? ['shipping_label', 'dropoff_receipt', 'receipt', 'listing_photo', 'other']
-    : ['dropoff_receipt', 'shipping_label', 'receipt', 'listing_photo', 'other']
+  status === 'draft'
+    ? ['listing_photo', 'receipt', 'other']
+    : status === 'offered' || status === 'send_pending'
+      ? ['shipping_label', 'dropoff_receipt', 'receipt', 'listing_photo', 'other']
+      : ['dropoff_receipt', 'shipping_label', 'receipt', 'listing_photo', 'other']
 
 export function SalePage() {
   const { t, money, day } = useI18n()
@@ -349,20 +378,20 @@ export function SalePage() {
           ))}
       </Card>
 
+      {(s.soldCents !== null || s.boughtCents !== null) && (
+        <TradeCard bought={s.boughtCents} sold={s.soldCents} cost={costOf(s)} />
+      )}
+
       <Card title={t.items}>
         <ul className="divide-y divide-stone-200 dark:divide-stone-700">
           {s.items.map((item) => (
             <li key={item.id}>
-              <Link to="/items/$id" params={{ id: item.id }} className="flex items-center gap-3 py-2">
-                <Thumbnail id={item.photoId} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{item.title}</span>
-                  <span className={muted}>{item.number}</span>
-                </span>
-                {s.itemCount > 1 && item.priceCents !== null && (
-                  <span className="tabular-nums">{money(item.priceCents)}</span>
-                )}
+              <Link to="/items/$id" params={{ id: item.id }} className="block py-2">
+                <ItemLine item={item} trade={s.itemCount > 1} />
               </Link>
+              <div className="pb-3 empty:hidden">
+                <Origin item={item} />
+              </div>
             </li>
           ))}
         </ul>
@@ -419,10 +448,22 @@ export function SalePage() {
 interface Part {
   key: string
   title: string
-  /** Missing for a private item that is created together with the sale. */
+  /** Missing for an item that is created together with the sale. */
   item?: ItemRow
+  scope: Scope
+  /** Only for new items. Empty if a purchase will be linked later. */
+  noPurchase: NoPurchase | ''
   share: string
 }
+
+const partOf = (item: ItemRow): Part => ({
+  key: item.id,
+  title: item.title,
+  item,
+  scope: item.scope,
+  noPurchase: '',
+  share: '',
+})
 
 export function NewSalePage() {
   const { item } = getRouteApi('/sales/new').useSearch()
@@ -445,9 +486,11 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
   const usable = accounts.filter((a) => a.isActive || a.id === s?.salesAccountId)
   const [parts, setParts] = useState<Part[]>(
     () =>
-      s?.items.map((i) => ({ key: i.id, title: i.title, item: i, share: moneyInput(i.priceCents) })) ??
-      (item ? [{ key: item.id, title: item.title, item, share: '' }] : []),
+      s?.items.map((i) => ({ ...partOf(i), share: moneyInput(i.priceCents) })) ??
+      (item ? [partOf(item)] : []),
   )
+  const change = (key: string, changes: Partial<Part>) =>
+    setParts((list) => list.map((p) => (p.key === key ? { ...p, ...changes } : p)))
   const [ownSplit, setOwnSplit] = useState(() => {
     if (!s || s.priceCents === null) return false
     const equal = splitEqually(s.priceCents, s.items.length)
@@ -484,11 +527,12 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
   })
   const v = form.values
   const status = v.status as SaleStatus
-  const step = (saleSteps as readonly string[]).indexOf(status)
-  const ended = step < 0
-  const sold = status !== 'offered' && status !== 'withdrawn'
-  const sent = step >= 2 || (ended && Boolean(s?.sentOn))
-  const arrived = step >= 3 || (ended && Boolean(s?.receivedOn))
+  const steps: readonly SaleStatus[] = saleSteps
+  const reached = (other: SaleStatus) => steps.indexOf(status) >= steps.indexOf(other)
+  const ended = !steps.includes(status)
+  const sold = !['draft', 'offered', 'withdrawn'].includes(status)
+  const sent = reached('sent') || (ended && Boolean(s?.sentOn))
+  const arrived = reached('received') || (ended && Boolean(s?.receivedOn))
   // Only the current step gets today's date. For a sale recorded later the others are often unknown.
   const startWith = (next: SaleStatus) =>
     form.set({
@@ -509,7 +553,7 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
         salesAccountId: v.salesAccountId,
         listingUrl: v.listingUrl.trim(),
         externalId: v.externalId,
-        offeredOn: v.offeredOn || null,
+        offeredOn: (status !== 'draft' && v.offeredOn) || null,
         soldOn: (sold && v.soldOn) || null,
         sentOn: (sent && v.sentOn) || null,
         receivedOn: (arrived && v.receivedOn) || null,
@@ -529,7 +573,9 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
         trackingNumber: v.tracking,
         notes: v.notes,
         items: parts.map((p, i) => ({
-          ...(p.item ? { itemId: p.item.id } : { newTitle: p.title }),
+          ...(p.item
+            ? { itemId: p.item.id }
+            : { newTitle: p.title, scope: p.scope, noPurchase: p.noPurchase || null }),
           priceCents: sold ? (shares[i] ?? null) : null,
         })),
       }
@@ -572,7 +618,8 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
                     <ItemLine item={part.item} />
                   ) : (
                     <p className="px-1 font-medium">
-                      {part.title} <Badge status="private">{t.newPrivate}</Badge>
+                      {part.title} <Badge status="offered">{t.isNew}</Badge>{' '}
+                      <PrivateBadge scope={part.scope} />
                     </p>
                   )}
                 </div>
@@ -584,16 +631,25 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
                   <X size={18} aria-hidden />
                 </Button>
               </div>
+              {!part.item && part.scope === 'business' && (
+                <SelectField
+                  label={t.purchase}
+                  options={{
+                    '': t.linkLater,
+                    ...Object.fromEntries(
+                      noPurchaseReasons.map((r) => [r, `${t.noPurchase}: ${t.noPurchaseReasons[r]}`]),
+                    ),
+                  }}
+                  value={part.noPurchase}
+                  onChange={(e) => change(part.key, { noPurchase: e.target.value as NoPurchase | '' })}
+                />
+              )}
               {sold && ownSplit && parts.length > 1 && (
                 <MoneyField
                   label={t.share}
                   required
                   value={part.share}
-                  onChange={(e) =>
-                    setParts((list) =>
-                      list.map((p) => (p.key === part.key ? { ...p, share: e.target.value } : p)),
-                    )
-                  }
+                  onChange={(e) => change(part.key, { share: e.target.value })}
                 />
               )}
             </li>
@@ -626,7 +682,7 @@ function SaleForm({ sale: s, item }: { sale?: SaleDetail; item?: ItemRow }) {
             />
           )}
           <MoneyField label={t.asking} {...form.bind('asking')} />
-          {dateField('offeredOn', t.offeredOn, status === 'offered')}
+          {status !== 'draft' && dateField('offeredOn', t.offeredOn, status === 'offered')}
           {sold && (
             <>
               <MoneyField label={t.price} required {...form.bind('price')} />
@@ -712,12 +768,19 @@ function ItemPicker({ parts, onAdd }: { parts: Part[]; onAdd: (part: Part) => vo
   const [q, setQ] = useState('')
   const [title, setTitle] = useState('')
   // Business and private items cannot be mixed, so the first item decides what is offered next.
-  const scope = parts[0] && (parts[0].item?.scope ?? 'private')
+  const scope = parts[0]?.scope
+  const [newScope, setNewScope] = useState<Scope>('business')
   const stock = useQuery({ ...queries.stock(q, scope) })
   const rows = stock.data?.rows.filter((row) => !parts.some((p) => p.key === row.id)) ?? []
   const addNew = () => {
     if (!title.trim()) return
-    onAdd({ key: crypto.getRandomValues(new Uint32Array(2)).join(), title: title.trim(), share: '' })
+    onAdd({
+      key: crypto.getRandomValues(new Uint32Array(2)).join(),
+      title: title.trim(),
+      scope: scope ?? newScope,
+      noPurchase: '',
+      share: '',
+    })
     setTitle('')
   }
   return (
@@ -733,7 +796,7 @@ function ItemPicker({ parts, onAdd }: { parts: Part[]; onAdd: (part: Part) => vo
                 <button
                   type="button"
                   className="w-full rounded-lg p-2 text-left hover:bg-stone-100 dark:hover:bg-stone-700"
-                  onClick={() => onAdd({ key: row.id, title: row.title, item: row, share: '' })}
+                  onClick={() => onAdd(partOf(row))}
                 >
                   <ItemLine item={row} />
                 </button>
@@ -741,11 +804,11 @@ function ItemPicker({ parts, onAdd }: { parts: Part[]; onAdd: (part: Part) => vo
             ))}
           </ul>
         </div>
-        {scope !== 'business' && (
+        <div className="space-y-3">
           <div className="flex items-end gap-2">
             <div className="grow">
               <Field
-                label={t.orNewPrivate}
+                label={t.orNew}
                 required={false}
                 maxLength={200}
                 autoComplete="off"
@@ -759,10 +822,11 @@ function ItemPicker({ parts, onAdd }: { parts: Part[]; onAdd: (part: Part) => vo
               />
             </div>
             <Button look="secondary" onClick={addNew}>
-              {t.addPrivate}
+              {t.addNew}
             </Button>
           </div>
-        )}
+          {!scope && title && <ScopeChoice value={newScope} onChange={setNewScope} />}
+        </div>
       </div>
     </details>
   )

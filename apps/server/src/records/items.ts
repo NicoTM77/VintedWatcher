@@ -5,6 +5,8 @@ import {
   type itemCreateSchema,
   type itemQuerySchema,
   type itemUpdateSchema,
+  type NoPurchase,
+  type noPurchaseSchema,
   type Page,
   type Scope,
   type scopeChangeSchema,
@@ -13,7 +15,16 @@ import {
 import { and, asc, desc, eq, type SQL, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { Db } from '../db/index.ts'
-import { attachment, item, itemCounter, purchase, sale, saleItem, salesAccount } from '../db/schema.ts'
+import {
+  attachment,
+  item,
+  itemCounter,
+  itemTrade,
+  purchase,
+  sale,
+  saleItem,
+  salesAccount,
+} from '../db/schema.ts'
 import { notFound, Problem } from '../problem.ts'
 import { audit, type Tx } from './audit.ts'
 import { attachmentsOf } from './files.ts'
@@ -35,15 +46,19 @@ const state = sql<ItemState>`case
   when ${purchase.status} in ('cancelled', 'returned') then 'gone'
   when ${sale.status} = 'lost' then 'lost'
   when ${sale.status} = 'offered' then 'offered'
-  when ${sale.status} is not null then 'sold'
+  when ${sale.status} <> 'draft' then 'sold'
   when ${purchase.status} in ('ordered', 'shipped') then 'incoming'
   else 'stock' end`
 
 const photo = sql<string | null>`(select a.id from ${attachment} a where a.item_id = ${item.id}
   and a.voided_at is null and a.thumbnail_path is not null order by a.created_at limit 1)`
 
+const trade = (column: 'bought_cents' | 'sold_cents') =>
+  sql<number | null>`(select ${sql.raw(`tr.${column}`)} from ${itemTrade} tr where tr.item_id = ${item.id})`
+
 const rowFields = {
   id: item.id,
+  version: item.version,
   number: item.number,
   title: item.title,
   brand: item.brand,
@@ -52,6 +67,11 @@ const rowFields = {
   state,
   costCents: item.costCents,
   purchaseId: item.purchaseId,
+  noPurchase: item.noPurchase,
+  boughtCents: trade('bought_cents'),
+  saleId: sale.id,
+  saleStatus: sale.status,
+  soldCents: trade('sold_cents'),
   photoId: photo,
 }
 
@@ -79,7 +99,9 @@ export async function listItems(
       ? sql`concat_ws(' ', ${item.number}, ${item.title}, ${item.brand}, ${item.size}, ${item.category}) ilike ${contains(query.q)}`
       : undefined,
     query.scope ? eq(item.scope, query.scope) : undefined,
-    query.available ? sql`${state} in ('stock', 'incoming')` : undefined,
+    query.available ? sql`${state} in ('stock', 'incoming') and ${sale.id} is null` : undefined,
+    query.linkable ? sql`${state} in ('stock', 'incoming') and ${item.purchaseId} is not null` : undefined,
+    query.unlinked ? sql`${item.purchaseId} is null and ${item.noPurchase} is null` : undefined,
   )
   const counted = db.$with('counted').as(
     db
@@ -134,11 +156,14 @@ export async function getItem(db: Db, id: string): Promise<ItemDetail> {
   return { ...row, version, description, category, color, condition, sales, attachments }
 }
 
-export async function insertPrivateItem(tx: Tx, input: z.output<typeof itemCreateSchema>) {
+export async function insertItem(
+  tx: Tx,
+  input: z.output<typeof itemCreateSchema> & { scope?: Scope; noPurchase?: NoPurchase | null },
+) {
   const [number] = await nextNumbers(tx, 1)
   const [row] = await tx
     .insert(item)
-    .values({ ...input, number: number as string, scope: 'private' })
+    .values({ scope: 'private', ...input, number: number as string })
     .returning()
   if (!row) throw new Error('item was not saved')
   await audit(tx, 'item', row.id, 'created', {}, row)
@@ -193,7 +218,7 @@ export async function setItemScope(
     purchaseId = origin.id
     costCents = valueCents
   }
-  const values = { scope, purchaseId, costCents }
+  const values = { scope, purchaseId, costCents, noPurchase: purchaseId ? null : before.noPurchase }
   await tx
     .update(item)
     .set({ ...values, ...touched, version: sql`${item.version} + 1` })
@@ -210,4 +235,16 @@ export async function changeItemScope(tx: Tx, id: string, input: z.output<typeof
   // The sale and all its items must change together, which is done on the sale.
   if (inSale) throw new Problem(409, 'ITEM_IN_SALE')
   await setItemScope(tx, before, input.scope, input.reason, input.valueCents)
+}
+
+/** Records that an item was never bought, or takes that back. */
+export async function setNoPurchase(tx: Tx, id: string, input: z.output<typeof noPurchaseSchema>) {
+  const before = await lockItem(tx, id, input.version)
+  if (before.purchaseId) throw new Problem(409, 'HAS_PURCHASE')
+  const values = { noPurchase: input.noPurchase }
+  await tx
+    .update(item)
+    .set({ ...values, ...touched, version: input.version + 1 })
+    .where(eq(item.id, id))
+  await audit(tx, 'item', id, 'updated', before, values)
 }

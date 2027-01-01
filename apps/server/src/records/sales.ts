@@ -16,15 +16,21 @@ import {
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { Db } from '../db/index.ts'
-import { attachment, item, purchase, sale, saleItem, salesAccount } from '../db/schema.ts'
+import { attachment, item, itemTrade, purchase, sale, saleItem, salesAccount } from '../db/schema.ts'
 import { notFound, Problem } from '../problem.ts'
 import { audit, itemsOfSale, type Tx } from './audit.ts'
 import { attachmentsOf } from './files.ts'
-import { contains, insertPrivateItem, itemRows, setItemScope, totals, touched } from './items.ts'
+import { contains, insertItem, itemRows, setItemScope, totals, touched } from './items.ts'
 import { dateField, isActive, settle } from './sale-rules.ts'
 
 const firstTitle = sql<string>`coalesce((select i.title from ${saleItem} si join ${item} i on i.id = si.item_id
   where si.sale_id = ${sale.id} order by si.position limit 1), '')`
+
+/** An ended sale needs no purchase, its item is no longer sold. */
+// The names are written out, because Drizzle shortens them in queries on one table.
+export const missingPurchase = sql<boolean>`("sale"."status" not in ('withdrawn', 'cancelled', 'returned')
+  and exists (select 1 from ${saleItem} si join ${item} i on i.id = si.item_id where si.sale_id = "sale"."id"
+    and i.scope = 'business' and i.purchase_id is null and i.no_purchase is null))`
 
 const rowFields = {
   id: sale.id,
@@ -37,10 +43,19 @@ const rowFields = {
   platform: salesAccount.platform,
   statusOn: sql<string | null>`case ${sale.status} when 'offered' then ${sale.offeredOn}
     when 'send_pending' then ${sale.soldOn} when 'sent' then ${sale.sentOn} when 'received' then ${sale.receivedOn}
-    when 'completed' then ${sale.completedOn} else ${sale.endedOn} end`,
+    when 'completed' then ${sale.completedOn}
+    when 'draft' then (${sale.createdAt} at time zone 'Europe/Berlin')::date else ${sale.endedOn} end`,
   askingCents: sale.askingCents,
   priceCents: sale.priceCents,
   shippingChargedCents: sale.shippingChargedCents,
+  boughtCents: sql<
+    number | null
+  >`(select case when bool_and(tr.bought_cents is not null) then sum(tr.bought_cents)::int end
+    from ${saleItem} si join ${itemTrade} tr on tr.item_id = si.item_id where si.sale_id = ${sale.id})`,
+  soldCents: sql<number | null>`case when ${sale.status} = 'lost' then coalesce(${sale.compensationCents}, 0)
+    when ${sale.status} in ('send_pending', 'sent', 'received', 'completed')
+    then ${sale.priceCents} + ${sale.shippingChargedCents} - coalesce(${sale.refundCents}, 0) end::float8`,
+  missingPurchase,
   hasLabel: sql<boolean>`exists (select 1 from ${attachment} a where a.sale_id = ${sale.id}
     and a.kind = 'shipping_label' and a.voided_at is null)`,
   photoId: sql<string | null>`(select a.id from ${attachment} a
@@ -61,6 +76,7 @@ export async function listSales(
       : undefined,
     query.scope ? eq(sale.scope, query.scope) : undefined,
     query.account ? eq(sale.salesAccountId, query.account) : undefined,
+    query.missing ? missingPurchase : undefined,
   )
   const [rows, groups] = await Promise.all([
     db
@@ -113,7 +129,7 @@ export async function getSale(db: Db, id: string): Promise<SaleDetail> {
 
 type ItemInput = z.output<typeof saleCreateSchema>['items'][number]
 
-/** Creates new private items and checks that all items may be sold together. */
+/** Creates new items and checks that all items may be sold together. */
 async function resolveItems(tx: Tx, inputs: ItemInput[], own: string[] = []) {
   const ids: string[] = []
   for (const input of inputs) {
@@ -121,8 +137,9 @@ async function resolveItems(tx: Tx, inputs: ItemInput[], own: string[] = []) {
       ids.push(input.itemId)
       continue
     }
+    const { newTitle: title, scope, noPurchase } = input
     const empty = { description: null, brand: null, category: null, size: null, color: null, condition: null }
-    ids.push((await insertPrivateItem(tx, { title: input.newTitle, ...empty })).id)
+    ids.push((await insertItem(tx, { title, scope, noPurchase, ...empty })).id)
   }
   if (new Set(ids).size !== ids.length) throw new Problem(400, 'INVALID_INPUT')
   const rows = await tx
@@ -155,12 +172,12 @@ function prices(total: number | null, shares: (number | null)[]) {
 }
 
 /** The index on active sale items rejects an item that is already being sold. */
-async function whileAvailable<T>(work: () => Promise<T>) {
+export async function whileAvailable<T>(work: () => Promise<T>) {
   try {
     return await work()
   } catch (error) {
     const cause = (error as { cause?: { code?: string; constraint?: string } }).cause
-    if (cause?.code === '23505' && cause.constraint === 'sale_item_active_idx') {
+    if (cause?.code === '23505' && cause.constraint?.startsWith('sale_item_')) {
       throw new Problem(409, 'ITEM_TAKEN')
     }
     throw error
@@ -205,7 +222,7 @@ export async function createSale(tx: Tx, input: z.output<typeof saleCreateSchema
 }
 
 /** Items of a sale in a readable form for the change log. */
-async function labels(tx: Tx, saleId: string) {
+export async function labels(tx: Tx, saleId: string) {
   const rows = await tx
     .select({ number: item.number, title: item.title, priceCents: saleItem.priceCents })
     .from(saleItem)
@@ -249,11 +266,12 @@ export async function updateSale(tx: Tx, id: string, input: z.output<typeof sale
 export async function setSaleStatus(tx: Tx, id: string, input: z.output<typeof saleStatusSchema>) {
   const before = await lockSale(tx, id, input.version)
   const { version, status, date, ...given } = input
+  const field = dateField(status)
   const values = settle({
     ...before,
     ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)),
     status,
-    [dateField(status)]: date,
+    ...(field ? { [field]: date } : {}),
     ...(given.refundCents ? { refundOn: date } : {}),
   })
   const parts = await itemsOfSale(tx, id)

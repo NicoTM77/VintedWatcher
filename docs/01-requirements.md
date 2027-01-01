@@ -31,7 +31,10 @@ Purchase statuses: `ordered`, `shipped` (on its way), `received`, `cancelled`, `
 
 ```mermaid
 stateDiagram-v2
+    [*] --> draft
     [*] --> offered
+    draft --> offered
+    draft --> withdrawn
     offered --> send_pending: sold
     send_pending --> sent: shipped
     sent --> received: buyer has it
@@ -46,6 +49,7 @@ stateDiagram-v2
 
 | Status | Meaning | Asked for at this step |
 | --- | --- | --- |
+| `draft` | Still to be offered. Only a reminder, shown as "Einzustellen" | Nothing |
 | `offered` | Listed on the platform | Listing link, asking price |
 | `send_pending` | Sold, parcel not sent yet | Sale price, date, shipping label |
 | `sent` | Parcel handed over | Date; optionally carrier, parcel number and a photo of the drop-off receipt |
@@ -61,6 +65,13 @@ stateDiagram-v2
 - After a withdrawal, cancellation or return, the item is back in stock and can be offered again as a new sale.
 - A sale contains one item by default. More can be added when one buyer takes several in one parcel.
 - Several sales can be selected and moved to the next status together.
+
+### Connecting purchases and sales
+
+- Items, purchases and sales show buying price, selling price and the difference in one line, as preparation for the margin scheme. The buying price is what the seller got, without shipping and fees. What is left after those is shown separately.
+- A checkbox on a new purchase creates a `draft` sale for each of its items. The draft disappears if the purchase is cancelled or the item is linked to another sale.
+- A sale can name an item that was never recorded. If it is a business item, the app reports "Einkauf fehlt" until the purchase is linked. Linking works from the sale and from the bought item.
+- For things that were never bought, such as a gift or private property, the user sets "Kein Einkauf vorhanden" with a reason. The app then stops asking. The setting can be changed again.
 
 ### Shipping
 
@@ -97,7 +108,7 @@ Real files never belong in the repository. Tests use invented data.
 
 | Screen | Purpose |
 | --- | --- |
-| Dashboard | Parcels to send, missing receipts, year totals, turnover limit |
+| Dashboard | Parcels to send, missing receipts, year totals, turnover limit. Further wishes follow in milestone 2.2 |
 | Add | Link field, manual entry, camera |
 | Items | Stock list with search and filters |
 | Purchases, Sales | Lists by status, detail page with files and history |

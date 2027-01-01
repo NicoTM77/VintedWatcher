@@ -109,7 +109,12 @@ type PurchaseFilters = {
   missing?: PurchaseGap | undefined
 }
 type ItemFilters = { q?: string | undefined; state?: ItemState | undefined; scope?: Scope | undefined }
-type SaleFilters = { q?: string | undefined; status?: SaleStatus | undefined; scope?: Scope | undefined }
+type SaleFilters = {
+  q?: string | undefined
+  status?: SaleStatus | undefined
+  scope?: Scope | undefined
+  missing?: 'purchase' | undefined
+}
 
 /** Shows the app only to a complete login. The server enforces the same rules on its own. */
 function Gate() {
@@ -181,6 +186,7 @@ const routes = [
       q: text(s.q),
       status: oneOf(saleStatuses, s.status),
       scope: oneOf(scopes, s.scope),
+      missing: oneOf(['purchase'] as const, s.missing),
     }),
   }),
   createRoute({

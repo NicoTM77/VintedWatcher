@@ -67,6 +67,7 @@ const tones = {
 }
 const toneOf: Record<string, keyof typeof tones> = {
   send_pending: 'busy',
+  draft: 'busy',
   missing: 'busy',
   completed: 'done',
   stock: 'done',
@@ -470,6 +471,7 @@ function useDescribe() {
     shippingCents: t.shipping,
     feeCents: t.fee,
     costCents: t.cost,
+    noPurchase: t.noPurchase,
     askingCents: t.asking,
     priceCents: t.price,
     shippingChargedCents: t.shippingCharged,
@@ -499,6 +501,7 @@ function useDescribe() {
     if (field === 'source') return t.sources
     if (field === 'supplierVatType') return t.vatTypes
     if (field === 'carrier') return t.carriers
+    if (field === 'noPurchase') return t.noPurchaseReasons
     if (field === 'kind') return t.kinds
     return undefined
   }

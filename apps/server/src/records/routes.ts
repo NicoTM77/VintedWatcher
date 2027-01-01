@@ -3,9 +3,11 @@ import {
   attachmentKinds,
   attachmentOwners,
   itemCreateSchema,
+  itemLinkSchema,
   itemQuerySchema,
   itemUpdateSchema,
   MAX_FILE_BYTES,
+  noPurchaseSchema,
   type Overview,
   purchaseCreateSchema,
   purchaseQuerySchema,
@@ -29,7 +31,8 @@ import { purchase, sale, salesAccount } from '../db/schema.ts'
 import { notFound, Problem, parse } from '../problem.ts'
 import { audit, history } from './audit.ts'
 import { type FileStore, voidAttachment } from './files.ts'
-import { changeItemScope, getItem, insertPrivateItem, listItems, updateItem } from './items.ts'
+import { changeItemScope, getItem, insertItem, listItems, setNoPurchase, updateItem } from './items.ts'
+import { linkItem } from './links.ts'
 import {
   createPurchase,
   gaps,
@@ -44,6 +47,7 @@ import {
   createSale,
   getSale,
   listSales,
+  missingPurchase,
   setSaleStatus,
   updateSale,
 } from './sales.ts'
@@ -128,7 +132,7 @@ export async function registerRecords(app: FastifyInstance, { db, files, require
       api.get('/items/:id', (req) => getItem(db, idOf(req)))
       api.post('/items', async (req, reply) => {
         const input = parse(itemCreateSchema, req.body)
-        const row = await db.transaction((tx) => insertPrivateItem(tx, input))
+        const row = await db.transaction((tx) => insertItem(tx, input))
         return reply.code(201).send({ id: row.id })
       })
       api.put('/items/:id', async (req) => {
@@ -139,6 +143,17 @@ export async function registerRecords(app: FastifyInstance, { db, files, require
       api.post('/items/:id/scope', async (req) => {
         const input = parse(scopeChangeSchema, req.body)
         await db.transaction((tx) => changeItemScope(tx, idOf(req), input))
+        return { ok: true }
+      })
+
+      api.post('/items/:id/link', async (req) => {
+        const { itemId } = parse(itemLinkSchema, req.body)
+        await db.transaction((tx) => linkItem(tx, idOf(req), itemId))
+        return { ok: true }
+      })
+      api.post('/items/:id/no-purchase', async (req) => {
+        const input = parse(noPurchaseSchema, req.body)
+        await db.transaction((tx) => setNoPurchase(tx, idOf(req), input))
         return { ok: true }
       })
 
@@ -214,6 +229,8 @@ export async function registerRecords(app: FastifyInstance, { db, files, require
         const [[sales], [purchases], items] = await Promise.all([
           db
             .select({
+              toOffer: sum(sql`${sale.status} = 'draft'`),
+              missingPurchase: sum(missingPurchase),
               toSend: sum(sql`${sale.status} = 'send_pending'`),
               toComplete: sum(sql`${sale.status} = 'received'`),
               offered: sum(sql`${sale.status} = 'offered'`),

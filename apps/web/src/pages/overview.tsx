@@ -67,12 +67,21 @@ function Task({ n, text, ...target }: { n: number; text: string } & Target) {
   )
 }
 type Target =
-  { to: '/sales'; search: { status: SaleStatus } } | { to: '/purchases'; search: { missing: PurchaseGap } }
+  | { to: '/sales'; search: { status: SaleStatus } | { missing: 'purchase' } }
+  | { to: '/purchases'; search: { missing: PurchaseGap } }
 
 export function OverviewPage() {
   const { t } = useI18n()
   const { data: o } = useSuspenseQuery(queries.overview)
-  const open = o.toSend + o.toComplete + o.incoming + o.missingReceipt + o.missingSupplier + o.missingPrice
+  const open =
+    o.toOffer +
+    o.missingPurchase +
+    o.toSend +
+    o.toComplete +
+    o.incoming +
+    o.missingReceipt +
+    o.missingSupplier +
+    o.missingPrice
   return (
     <div className="space-y-4">
       <PageTitle title={t.overview} />
@@ -86,6 +95,13 @@ export function OverviewPage() {
         <ul className="divide-y divide-stone-200 dark:divide-stone-700">
           <Task n={o.toSend} text={t.tasks.toSend} to="/sales" search={{ status: 'send_pending' }} />
           <Task n={o.toComplete} text={t.tasks.toComplete} to="/sales" search={{ status: 'received' }} />
+          <Task n={o.toOffer} text={t.tasks.toOffer} to="/sales" search={{ status: 'draft' }} />
+          <Task
+            n={o.missingPurchase}
+            text={t.tasks.missingPurchase}
+            to="/sales"
+            search={{ missing: 'purchase' }}
+          />
           <Task n={o.incoming} text={t.tasks.incoming} to="/purchases" search={{ missing: 'arrival' }} />
           <Task
             n={o.missingPrice}

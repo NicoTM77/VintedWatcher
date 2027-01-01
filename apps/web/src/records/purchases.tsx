@@ -46,8 +46,10 @@ import {
   useForm,
   useSave,
 } from './common.tsx'
+import { ItemLine } from './items.tsx'
 import { LinkButton } from './links.tsx'
 import { countsOf, Rows } from './list.tsx'
+import { Trade, TradeCard } from './trade.tsx'
 
 const listRoute = getRouteApi('/purchases')
 
@@ -120,9 +122,16 @@ function PurchaseLine({ row }: { row: PurchaseRow }) {
             </Badge>
           ))}
         </span>
+        <Trade bought={row.soldBoughtCents} sold={row.soldCents} />
       </span>
     </Link>
   )
+}
+
+/** What the sold items cost, including shipping and fees. */
+const soldCost = (p: PurchaseDetail) => {
+  const costs = p.items.filter((i) => i.soldCents !== null).map((i) => i.costCents)
+  return costs.includes(null) ? null : costs.reduce<number>((sum, cents) => sum + (cents ?? 0), 0)
 }
 
 const detailRoute = getRouteApi('/purchases/$id')
@@ -170,21 +179,22 @@ export function PurchasePage() {
         <ErrorText error={arrived.error} />
       </Card>
 
+      {p.soldCount > 0 && (
+        <TradeCard
+          bought={p.soldBoughtCents}
+          sold={p.soldCents}
+          cost={soldCost(p)}
+          note={p.itemCount > 1 && t.someSold(p.soldCount, p.itemCount)}
+        />
+      )}
       <Card title={t.items}>
         <ul className="divide-y divide-stone-200 dark:divide-stone-700">
           {p.items.map((item) => (
             <li key={item.id}>
               <Link to="/items/$id" params={{ id: item.id }} className="flex items-center gap-3 py-2">
-                <Thumbnail id={item.photoId} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{item.title}</span>
-                  <span className={`flex flex-wrap items-center gap-2 ${muted}`}>
-                    {item.number}
-                    <Badge status={item.state}>{t.itemStates[item.state]}</Badge>
-                    <PrivateBadge scope={item.scope} />
-                  </span>
+                  <ItemLine item={item} />
                 </span>
-                <span className="tabular-nums">{item.costCents === null ? '–' : money(item.costCents)}</span>
               </Link>
             </li>
           ))}
@@ -321,6 +331,7 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
       })) ?? [newEntry()],
   )
   const [bundle, setBundle] = useState(items.length > 1)
+  const [offer, setOffer] = useState(false)
   const [ownSplit, setOwnSplit] = useState(p ? !equalSplit(p) : false)
   const change = (key: number, changes: Partial<ItemEntry>) =>
     setItems((list) => list.map((i) => (i.key === key ? { ...i, ...changes } : i)))
@@ -362,7 +373,7 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
         return p.id
       }
       const status = v.status as 'ordered' | 'shipped' | 'received'
-      return (await api.createPurchase({ ...fields, status })).id
+      return (await api.createPurchase({ ...fields, status, offer })).id
     },
     (id) => navigate({ to: '/purchases/$id', params: { id }, replace: true }),
   )
@@ -444,6 +455,14 @@ function PurchaseForm({ purchase: p }: { purchase?: PurchaseDetail }) {
                 onChange={(e) => setOwnSplit(e.target.checked)}
               />
             </>
+          )}
+          {!p && (
+            <Checkbox
+              label={t.offerNow}
+              hint={t.offerNowHint}
+              checked={offer}
+              onChange={(e) => setOffer(e.target.checked)}
+            />
           )}
         </div>
       </Card>

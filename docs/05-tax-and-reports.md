@@ -58,6 +58,7 @@ Example: bought from a private person for €10, sold for €30. The margin is �
 - **Total per period:** purchase and sale prices of the period are compared as totals. This is allowed only for items with a purchase price of up to €750.
 - For the margin, only the price paid to the seller counts by default. Buyer protection and shipping paid to the platform are not included. This needs confirmation.
 - Without a purchase price or supplier type, the margin cannot be calculated. Such sales are listed as incomplete, and the period cannot be closed until they are resolved.
+- Items with the setting "Kein Einkauf vorhanden" have no purchase price. No margin is suggested for them, and the treatment has to be chosen by hand.
 - Items moved from private property into the business are marked, because the margin scheme may not apply to them.
 - Reduced VAT rates are possible per item. 19 % is the default.
 
