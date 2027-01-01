@@ -19,6 +19,12 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'silent']).default('info'),
   WEB_DIR: z.string().optional(),
   DATA_DIR: z.string().default('data'),
+  BACKUP_DIR: z.string().default(''),
+  BACKUP_TIME: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time such as 03:00')
+    .or(z.literal('').transform(() => '03:00'))
+    .default('03:00'),
   MIGRATIONS_DIR: z.string().optional(),
   EBAY_CLIENT_ID: z.string().trim().default(''),
   EBAY_CLIENT_SECRET: z.string().trim().default(''),
@@ -41,6 +47,10 @@ export interface Config {
   webDir: string | undefined
   dataDir: string
   migrationsDir: string | undefined
+  /** Without it there are no backups, as during development. */
+  backupDir: string | undefined
+  /** Time of day in Germany. */
+  backupTime: string
   loginHistoryDays: number
   /** Access to eBay's interface. Without it, purchases from eBay are entered by hand. */
   ebay: { id: string; secret: string } | null
@@ -83,6 +93,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     webDir: e.WEB_DIR ? resolve(e.WEB_DIR) : undefined,
     dataDir: resolve(e.DATA_DIR),
     migrationsDir: e.MIGRATIONS_DIR || undefined,
+    backupDir: e.BACKUP_DIR ? resolve(e.BACKUP_DIR) : undefined,
+    backupTime: e.BACKUP_TIME,
     loginHistoryDays: e.LOGIN_HISTORY_DAYS,
     ebay: e.EBAY_CLIENT_ID ? { id: e.EBAY_CLIENT_ID, secret: e.EBAY_CLIENT_SECRET } : null,
   }

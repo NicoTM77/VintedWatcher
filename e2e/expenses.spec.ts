@@ -8,7 +8,7 @@ test('record an expense on a phone, add the receipt, change and cancel it', asyn
   await expectNoSidewaysScrolling(page)
   await page.screenshot({ path: 'test-results/expense-nav-phone.png' })
   // The settings have moved from the crowded bar to the overview.
-  await page.getByRole('link', { name: 'Einstellungen' }).click()
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible()
 
   await nav.getByRole('link', { name: 'Ausgaben' }).click()

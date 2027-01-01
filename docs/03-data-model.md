@@ -131,6 +131,7 @@ Every movement of money is one entry. Reports that follow payment dates use only
 | `setup_code` | Hash of the one-time setup code |
 | `auth_event` | Login history, see [02-architecture.md](02-architecture.md#login-history) |
 | `backup_run` | Time, result and size of each backup |
+| `backup_store` | Identity of the installation, also written to the backup directory. One row |
 
 ## Rules
 

@@ -6,6 +6,7 @@ import {
   type AttachmentOwner,
   type AuditEntry,
   type AuthEvent,
+  type BackupStatus,
   type BuyerDetails,
   type ExpenseCategory,
   type ExpenseDetail,
@@ -32,6 +33,7 @@ import {
   type PurchaseStatus,
   type PurchaseStatusInput,
   type PurchaseUpdate,
+  type RestoreStatus,
   type SaleBulk,
   type SaleCreate,
   type SaleDetail,
@@ -121,6 +123,17 @@ export const queries = {
   }),
   notices: queryOptions({ queryKey: ['notices'], queryFn: () => get<LoginNotices>('/api/v1/login-notices') }),
   sessions: queryOptions({ queryKey: ['sessions'], queryFn: () => get<SessionInfo[]>('/api/v1/sessions') }),
+  backup: queryOptions({
+    queryKey: ['backup'],
+    queryFn: () => get<BackupStatus>('/api/v1/backup'),
+    refetchInterval: (query) => (query.state.data?.running ? 1000 : false),
+  }),
+  /** Also answered while a backup is restored and nothing else is. */
+  restore: queryOptions({
+    queryKey: ['restore'],
+    queryFn: () => get<{ restore: RestoreStatus | null }>('/api/v1/restore'),
+    refetchInterval: (query) => (query.state.data?.restore?.active ? 1000 : false),
+  }),
   overview: queryOptions({ queryKey: ['overview'], queryFn: () => get<Overview>('/api/v1/overview') }),
   year: (year: number) =>
     queryOptions({
@@ -226,6 +239,11 @@ export const api = {
   updateExpense: (id: string, input: ExpenseUpdate) => request('PUT', `/api/v1/expenses/${id}`, input),
   cancelExpense: (id: string, reason: string, version: number) =>
     post(`/api/v1/expenses/${id}/cancel`, { reason, version }),
+
+  setUpBackup: () => post('/api/v1/backup/setup', {}),
+  backupUrl: (copy: string) => withQuery('/api/v1/backup/download', { copy }),
+  restoreBackup: (copy: string) => post<{ restore: RestoreStatus }>('/api/v1/restore', { copy }),
+  runBackup: () => post('/api/v1/backup/run', {}),
 
   /** Fetched instead of linked, so that the page can show that it is working and what went wrong. */
   async exportTable(filters: Filters, format: ExportFormat, signal: AbortSignal) {

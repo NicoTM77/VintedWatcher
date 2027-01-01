@@ -13,11 +13,13 @@ services:
       ALLOW_HTTP: ${ALLOW_HTTP:-false}
       REQUIRE_2FA: ${REQUIRE_2FA:-true}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
       LOGIN_HISTORY_DAYS: ${LOGIN_HISTORY_DAYS:-365}
       EBAY_CLIENT_ID: ${EBAY_CLIENT_ID:-}
       EBAY_CLIENT_SECRET: ${EBAY_CLIENT_SECRET:-}
     volumes:
       - files:/data
+      - ${BACKUP_PATH:-backup}:/backup
     ports:
       - "${LISTEN:-127.0.0.1:3000}:3000"
     read_only: true
@@ -48,3 +50,5 @@ services:
 volumes:
   files:
   db:
+  # Only used if BACKUP_PATH is empty.
+  backup:

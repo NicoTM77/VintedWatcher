@@ -20,7 +20,7 @@ test('the app can be installed and tells about a new version', async ({ page, se
   await expect(page.getByText('Eine neue Version ist bereit.')).toHaveCount(0)
 
   // What the browser offers is used for the button.
-  await page.getByRole('link', { name: 'Einstellungen' }).click()
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click()
   await page.evaluate(() => {
     const offer = Object.assign(new Event('beforeinstallprompt'), {
       prompt: async () => window.dispatchEvent(new Event('appinstalled')),
@@ -35,7 +35,7 @@ test.describe('on an iPhone', () => {
   test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Safari/604.1' })
   test('the settings explain how to add the app', async ({ page, server }) => {
     await signInQuickly(page, server)
-    await page.getByRole('link', { name: 'Einstellungen' }).click()
+    await page.getByRole('link', { name: 'Einstellungen', exact: true }).click()
     await expect(page.getByText('Wähle „Zum Home-Bildschirm“')).toBeVisible()
     await page.screenshot({ path: 'test-results/install-phone.png' })
   })

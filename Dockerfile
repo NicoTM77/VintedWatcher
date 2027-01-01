@@ -28,7 +28,9 @@ RUN pnpm install --frozen-lockfile --prod --filter @vw/server --config.node-link
 FROM node:26-alpine
 # npm is not needed at runtime. Without it the image has less to keep up to date.
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
-  && install -d -o node -g node /data
+  && install -d -o node -g node /data /backup
+# For backups. Their version must not be older than the database in compose.yaml.
+RUN apk add --no-cache postgresql18-client
 WORKDIR /app
 COPY --from=native /src/node_modules ./node_modules
 COPY --from=build /src/apps/server/dist ./
@@ -41,6 +43,7 @@ ENV NODE_ENV=production \
     NODE_OPTIONS=--max-old-space-size=128 \
     WEB_DIR=/app/web \
     DATA_DIR=/data \
+    BACKUP_DIR=/backup \
     APP_VERSION=$VERSION
 USER node
 EXPOSE 3000

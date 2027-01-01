@@ -43,6 +43,13 @@
       "when": 1798823168736,
       "tag": "0005_expenses",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798825152581,
+      "tag": "0006_backup",
+      "breakpoints": true
     }
   ]
 }

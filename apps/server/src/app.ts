@@ -8,6 +8,9 @@ import { createAuth } from './auth/auth.ts'
 import { LoginLimiter } from './auth/limiter.ts'
 import { registerAuth } from './auth/routes.ts'
 import { accountExists } from './auth/setup-code.ts'
+import { createBackup } from './backup/index.ts'
+import { lockWhileRestoring, registerBackup } from './backup/routes.ts'
+import type { StartTool } from './backup/tools.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db/index.ts'
 import { type Http, http } from './listings/http.ts'
@@ -18,7 +21,7 @@ import { registerRecords } from './records/routes.ts'
 
 export const VERSION = process.env.APP_VERSION || 'development'
 
-export async function buildApp(config: Config, db: Db, outgoing: Http = http) {
+export async function buildApp(config: Config, db: Db, outgoing: Http = http, tool?: StartTool) {
   const app = Fastify({
     logger: { level: config.logLevel },
     // Requests are not logged one by one. Errors and failed logins are.
@@ -54,6 +57,15 @@ export async function buildApp(config: Config, db: Db, outgoing: Http = http) {
       return reply.code(403).send({ code: 'WRONG_ORIGIN' })
     }
   })
+
+  const backup = createBackup({
+    config,
+    db,
+    version: VERSION,
+    log: app.log,
+    ...(tool ? { start: tool } : {}),
+  })
+  lockWhileRestoring(app, backup)
 
   app.setErrorHandler((error: Error & { statusCode?: number }, req, reply) => {
     if (error instanceof Problem) return reply.code(error.statusCode).send({ code: error.code })
@@ -94,6 +106,8 @@ export async function buildApp(config: Config, db: Db, outgoing: Http = http) {
     listings: createListings(config, outgoing),
     requireFull,
   })
+
+  await registerBackup(app, { backup, requireFull })
 
   const webDir = config.webDir
   if (webDir && existsSync(webDir)) {

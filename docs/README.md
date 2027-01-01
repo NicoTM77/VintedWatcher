@@ -71,7 +71,8 @@ To be confirmed with a tax adviser, because the answers change the figures:
 | 2.3 | Figures of a year per month, form for an Eigenbeleg as PDF, details of the seller on arrival, own title for a listing |
 | 2.4 | Purchases by link from Vinted and eBay, details of a sale from the own listing |
 | 2.5 | Other expenses with receipts, export of the table as Excel, CSV and PDF, installation on the home screen |
+| 2.6 | Nightly backup, download and restore in the app |
 | 3 | Sharing a listing from the iPhone directly into the app |
 | 4 | Import of Vinted files and workbooks with bulk review |
 | 5 | Ledger, VAT and margin scheme, reports, exports, year lock, self-issued receipts |
-| 6 | Nightly backup, restore test, memory measurement, release 1.0.0 |
+| 6 | Restore test with real data, memory measurement, release 1.0.0 |

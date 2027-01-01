@@ -37,7 +37,7 @@ test('set up on a phone with an authenticator app, then sign in with code and re
   await page.screenshot({ path: 'test-results/overview-phone.png' })
 
   const signOut = async () => {
-    await page.getByRole('link', { name: 'Einstellungen' }).click()
+    await page.getByRole('link', { name: 'Einstellungen', exact: true }).click()
     await page.getByRole('button', { name: 'Abmelden' }).click()
     await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible()
   }
@@ -55,7 +55,7 @@ test('set up on a phone with an authenticator app, then sign in with code and re
   await page.getByRole('button', { name: 'Anmelden' }).click()
   await expect(page.getByRole('heading', { name: 'Übersicht' })).toBeVisible()
 
-  await page.getByRole('link', { name: 'Einstellungen' }).click()
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click()
   await expect(page.getByText('Anmeldung fehlgeschlagen')).toHaveCount(0)
   await expect(page.getByText('Angemeldet')).toHaveCount(3)
   await expectNoSidewaysScrolling(page)

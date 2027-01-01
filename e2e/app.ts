@@ -8,7 +8,7 @@ import * as OTPAuth from 'otpauth'
 import pg from 'pg'
 
 /** Image to test. Without it the local build is used. */
-const IMAGE = process.env.E2E_IMAGE
+export const IMAGE = process.env.E2E_IMAGE
 const NETWORK = process.env.E2E_NETWORK ?? 'vintedwatcher-dev_default'
 const ADMIN_URL =
   process.env.TEST_DATABASE_URL ?? 'postgres://vintedwatcher:development@127.0.0.1:54329/vintedwatcher'
@@ -53,6 +53,8 @@ async function startServer(
       '/tmp',
       '-v',
       '/data',
+      '-v',
+      '/backup',
       '--memory',
       '256m',
       ...vars,

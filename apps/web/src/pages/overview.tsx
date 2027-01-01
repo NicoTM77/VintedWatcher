@@ -9,6 +9,7 @@ import { muted, PageTitle } from '../records/common.tsx'
 import { LinkButton } from '../records/links.tsx'
 import { YearOverview } from '../records/year.tsx'
 import { Card } from '../ui.tsx'
+import { BackupNotice } from './backup.tsx'
 
 function LoginNotice() {
   const { t, dateTime } = useI18n()
@@ -96,6 +97,7 @@ export function OverviewPage() {
         </Link>
       </PageTitle>
       <LoginNotice />
+      <BackupNotice />
       <div className="grid grid-cols-2 gap-3">
         <LinkButton to="/purchases/new">{t.newPurchase}</LinkButton>
         <LinkButton to="/sales/new">{t.newSale}</LinkButton>

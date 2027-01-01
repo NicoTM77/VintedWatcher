@@ -7,7 +7,7 @@ test('set up with a passkey, which is then needed for every login', async ({ pag
   await page.getByRole('button', { name: 'Passkey hinzufügen' }).click()
   await expect(page.getByRole('heading', { name: 'Übersicht' })).toBeVisible()
 
-  await page.getByRole('link', { name: 'Einstellungen' }).click()
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click()
   await expect(page.getByText('Testgerät')).toBeVisible()
   await page.getByRole('button', { name: 'Abmelden' }).click()
 
@@ -34,7 +34,7 @@ test('set up with a passkey, which is then needed for every login', async ({ pag
   await page.getByRole('button', { name: 'Das war ich' }).click()
   await expect(page.getByText('3 fehlgeschlagene Anmeldungen')).toHaveCount(0)
 
-  await page.getByRole('link', { name: 'Einstellungen' }).click()
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click()
   await page.getByLabel('Sprache').selectOption('en')
   await expect(page.getByRole('heading', { name: 'Login history' })).toBeVisible()
   await expect(page.getByText('Login failed')).toHaveCount(3)

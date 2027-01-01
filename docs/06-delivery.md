@@ -42,16 +42,16 @@ After the first publish, the package visibility must be checked in GitHub and se
 
 ## Docker image
 
-- Multi-stage build. The server is bundled into one file, so the final image needs only the Node.js runtime, the server, the compiled frontend and sharp for previews. Later milestones add the PostgreSQL 18 client tools for backups and Poppler for reading PDFs.
+- Multi-stage build. The server is bundled into one file, so the final image needs only the Node.js runtime, the server, the compiled frontend, sharp for previews and the PostgreSQL 18 client tools for backups. A later milestone adds Poppler for reading PDFs.
 - Based on Node.js 26 Alpine. Milestone 1 confirmed that sharp works there on both platforms.
 - Runs as a non-root user, listens on port 3000 and provides `/healthz`.
 - Database migrations run at startup, before the server accepts requests.
 
 ## Deployment
 
-The repository contains a [compose.yaml](../compose.yaml) with the app and PostgreSQL. Both containers are limited to 256 MB, and the app's file system is read-only except for the volume `files`, which holds uploads under `/data`. Later milestones add:
+The repository contains a [compose.yaml](../compose.yaml) with the app and PostgreSQL. Both containers are limited to 256 MB, and the app's file system is read-only except for `/data` with the uploads (volume `files`) and `/backup`. `BACKUP_PATH` sets the directory for backups. Without it they go to a volume on the same computer, which is only enough for testing.
 
-- A volume for backups (`/backup`)
+The PostgreSQL client tools in the image must not be older than the database server, otherwise the backup fails. Both are updated to a new major version together.
 
 Links from eBay can only be read with `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET`. The operator creates them for free in the [eBay developer program](https://developer.ebay.com). Vinted needs no keys. The app container needs access to the internet for both.
 

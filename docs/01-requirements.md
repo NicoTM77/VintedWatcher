@@ -125,7 +125,7 @@ Real files never belong in the repository. Tests use invented data.
 | Import | Upload, review and confirm files |
 | Ledger | All money movements, including the other expenses |
 | Reports | Year selection, reports, downloads, year lock |
-| Settings | Business details, selling accounts, VAT status, turnover limits, login methods |
+| Settings | Backups with download and restore, business details, selling accounts, VAT status, turnover limits, login methods |
 
 The table has these columns, in this order:
 

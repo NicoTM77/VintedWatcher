@@ -3,6 +3,7 @@ import type {
   AuditEntity,
   AuthEventType,
   AuthMethod,
+  BackupError,
   Carrier,
   ExpenseCategory,
   NoPurchase,
@@ -338,6 +339,30 @@ export const expense = pgTable(
     ...tracked,
   },
   (t) => [index('expense_paid_idx').on(t.paidOn)],
+)
+
+/** Every attempt to make a backup. */
+export const backupRun = pgTable(
+  'backup_run',
+  {
+    id: uuid('id').primaryKey(),
+    startedAt: time('started_at').notNull(),
+    finishedAt: time('finished_at'),
+    manual: boolean('manual').notNull(),
+    error: text('error').$type<BackupError>(),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }),
+    filesTotal: integer('files_total'),
+    filesCopied: integer('files_copied'),
+    filesDamaged: integer('files_damaged'),
+  },
+  (t) => [index('backup_run_started_idx').on(t.startedAt)],
+)
+
+/** One row once backups are set up. The same value is in the backup directory, so that two installations never mix. */
+export const backupStore = pgTable(
+  'backup_store',
+  { id: integer('id').primaryKey().default(1), storeId: uuid('store_id').notNull() },
+  (t) => [check('backup_store_one_row', sql`${t.id} = 1`)],
 )
 
 /** One row with what is filled in again for the next Eigenbeleg. */

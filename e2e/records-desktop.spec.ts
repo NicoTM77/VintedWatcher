@@ -75,7 +75,7 @@ test('bundle, private items, bulk steps, return and change history', async ({ pa
   await page.getByText('Änderungsverlauf').click()
   await expect(page.getByText('Grund: Behalte ich selbst')).toBeVisible()
 
-  await nav.getByRole('link', { name: 'Einstellungen' }).click()
+  await nav.getByRole('link', { name: 'Einstellungen', exact: true }).click()
   await page.getByRole('button', { name: 'Konto hinzufügen' }).click()
   await dialog.getByLabel('Name').fill('Vinted privat')
   await dialog.getByText('Privat', { exact: true }).click()

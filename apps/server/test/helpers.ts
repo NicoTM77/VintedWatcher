@@ -7,6 +7,7 @@ import * as OTPAuth from 'otpauth'
 import pg from 'pg'
 import { buildApp } from '../src/app.ts'
 import { createSetupCode } from '../src/auth/setup-code.ts'
+import type { StartTool } from '../src/backup/tools.ts'
 import { loadConfig } from '../src/config.ts'
 import { connect, runMigrations } from '../src/db/index.ts'
 import type { Http } from '../src/listings/http.ts'
@@ -29,8 +30,10 @@ const offline: Http = async ({ url }) => {
   throw new Error(`a test tried to contact ${url.host}`)
 }
 
+const migrationsDir = fileURLToPath(new URL('../migrations', import.meta.url))
+
 /** Starts the app on its own empty database. */
-export async function startApp(env: NodeJS.ProcessEnv = {}, outgoing?: Http) {
+export async function startApp(env: NodeJS.ProcessEnv = {}, outgoing?: Http, tool?: StartTool) {
   const name = `vw_test_${randomBytes(6).toString('hex')}`
   const admin = new pg.Client({ connectionString: ADMIN_URL })
   await admin.connect()
@@ -39,17 +42,27 @@ export async function startApp(env: NodeJS.ProcessEnv = {}, outgoing?: Http) {
   url.pathname = name
 
   const dataDir = await mkdtemp(join(tmpdir(), 'vw-test-'))
-  const config = loadConfig({ ...baseEnv, DATABASE_URL: url.href, DATA_DIR: dataDir, ...env })
-  const { pool, db } = connect(config.databaseUrl)
-  await runMigrations(pool, fileURLToPath(new URL('../migrations', import.meta.url)))
-  const app = await buildApp(config, db, outgoing ?? offline)
+  const config = loadConfig({
+    ...baseEnv,
+    DATABASE_URL: url.href,
+    DATA_DIR: dataDir,
+    MIGRATIONS_DIR: migrationsDir,
+    ...env,
+  })
+  const open = async () => {
+    const { pool, db } = connect(config.databaseUrl)
+    await runMigrations(pool, migrationsDir)
+    return { app: await buildApp(config, db, outgoing ?? offline, tool), db, pool }
+  }
+  const first = await open()
   return {
-    app,
-    db,
-    pool,
+    ...first,
+    config,
     dataDir,
-    setupCode: await createSetupCode(db),
-    close: async () => {
+    setupCode: await createSetupCode(first.db),
+    /** Starts again with the same database and files, after the first one was stopped. */
+    reopen: open,
+    close: async ({ app, pool }: Pick<typeof first, 'app' | 'pool'> = first) => {
       await app.close()
       await pool.end()
       await admin.query(`drop database ${name}`)
@@ -63,10 +76,10 @@ export type TestApp = Awaited<ReturnType<typeof startApp>>
 /** A small browser: keeps cookies and sends the right origin. */
 export class Client {
   cookies = new Map<string, string>()
-  private readonly t: TestApp
+  private readonly t: Pick<TestApp, 'app'>
   private readonly headers: Record<string, string>
 
-  constructor(t: TestApp, headers: Record<string, string> = {}) {
+  constructor(t: Pick<TestApp, 'app'>, headers: Record<string, string> = {}) {
     this.t = t
     this.headers = headers
   }
@@ -130,8 +143,8 @@ export async function enrollTotp(t: TestApp, client = new Client(t)) {
 }
 
 /** Starts the app and signs in. The second factor has its own tests. */
-export async function startSignedIn(env: NodeJS.ProcessEnv = {}, outgoing?: Http) {
-  const t = await startApp({ REQUIRE_2FA: 'false', ...env }, outgoing)
+export async function startSignedIn(env: NodeJS.ProcessEnv = {}, outgoing?: Http, tool?: StartTool) {
+  const t = await startApp({ REQUIRE_2FA: 'false', ...env }, outgoing, tool)
   await setup(t)
   const client = new Client(t)
   await client.login()

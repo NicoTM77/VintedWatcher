@@ -124,16 +124,43 @@ An installation may be reachable from the internet, so the login page is treated
 
 ## Backup
 
-The app writes a backup every night to the directory `/backup`. The administrator decides what is behind it, for example a mounted network share. The app has no cloud or network storage support of its own.
+The app writes a backup every night to the directory `/backup`, by default at 3:00 German time (`BACKUP_TIME`). The administrator decides what is behind it, for example a mounted network share. The app has no cloud or network storage support of its own.
 
-1. Create a compressed database dump.
-2. Copy files that the backup does not contain yet. Originals never change, so each one is copied once.
-3. Check the copied files against their checksums and record the result.
+1. Create a compressed database dump with `pg_dump` and check that it is complete.
+2. Copy files that the backup does not contain yet. Originals never change, so each one is copied once. Each copy is read again and compared with the checksum from the upload.
+3. Give the dump its final name. Until then it ends in `.part`, so an interrupted backup is never taken for a complete one.
 
-- Dumps are kept for 7 days, 4 weeks and 12 months. Files are never removed from the backup by the app.
-- The directory must contain a marker file, created once with a command. If the network share is not mounted, the marker is missing and the backup fails visibly instead of filling the local disk.
-- The dashboard warns if the last successful backup is older than 48 hours.
+```text
+/backup/vintedwatcher-backup.json     marker with the identity of the installation
+/backup/database/<time in UTC>.dump   database, readable with pg_restore
+/backup/database/<time in UTC>.json   checksum, app version, number of database changes
+/backup/files/...                     same structure as in /data
+```
+
+- Dumps are kept for 7 days, 4 weeks and 12 months, and all of them for two days. Files are never removed from the backup by the app.
+- Backups start once they are set up in the settings. This writes the marker file. If a network share is not mounted, the marker is missing and the backup fails visibly instead of filling the local disk. The marker of another installation is refused.
+- A failed backup is repeated every hour. A backup that was missed while the server was off is made up for after the start.
+- Missing or damaged receipts are reported, everything else is still saved. A damaged file never replaces its good copy.
+- The overview shows a notice if backups are not set up, the storage is missing, the last backup failed or the last successful one is older than 48 hours. Otherwise it shows nothing.
+- Backups run in the background, one at a time. The settings show the current step and the number of files.
 - Backups are not encrypted by the app. They contain names and addresses, so the storage must be protected by the administrator.
 - A backup on the same server does not protect against losing that server.
+- `AUTH_SECRET` is not part of the backup. Without it, authenticator apps have to be set up again with `reset-login`.
 
-Version 1.0.0 requires a successful restore test on an empty installation.
+### Download
+
+Each saved state can be downloaded in the settings as one `.tar` file with the database and all files. It is put together while it is sent and needs no disk space. Unpacked, it is a complete backup directory.
+
+### Restore
+
+In the settings, or with the command `restore` on the server.
+
+- The saved state is checked first. A damaged one or one from a newer app version is refused.
+- In the app, the current state is saved before anything is changed. The command does not do this and refuses to overwrite records without `--replace`.
+- The app answers no other requests until the restore is finished. Only the progress can be read, without a login, because the logins are replaced as well.
+- The database is replaced in one transaction. If that fails, everything stays as it was. Newer database changes are applied afterwards.
+- Every file is compared with its checksum. Missing and damaged ones are restored and counted.
+- All sessions end, so that a device that was signed out after the backup does not get access again.
+- A new installation that is connected to existing backups can restore them as long as it contains no records.
+
+Measured in the container with 50,000 purchases and 600 MB of files on a fast disk: backup 2 seconds, restore 2 seconds, other requests answered within 50 ms, no memory problem at the limit of 256 MB. A slow network share takes longer.

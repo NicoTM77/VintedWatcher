@@ -1,4 +1,4 @@
-import { german } from '@vw/shared'
+import { type BackupError, german, type RestoreError } from '@vw/shared'
 // Texts for purchases, items, sales and files. Tax terms stay in German in both languages.
 
 export const en = {
@@ -28,6 +28,95 @@ export const en = {
     variants: 'This listing has several versions. Please choose yours on eBay and copy the link again.',
     ebay_not_set_up: 'Reading eBay links is not set up on this server yet.',
     ebay_login: 'eBay did not accept the keys of this server.',
+  },
+  backup: {
+    title: 'Backup',
+    toSettings: 'To the settings',
+    stores: {
+      off: 'Backups are switched off in this environment.',
+      unmounted:
+        'No storage for backups is connected. Whoever runs the server has to add the directory /backup to compose.yaml. The current compose.yaml already contains it.',
+      unwritable:
+        'The app cannot write to the backup storage. Whoever runs the server has to give write access to user 1000.',
+      new: 'Backups are not set up yet. Until then nothing is backed up.',
+      missing:
+        'The backup storage is not connected, or its marker file is missing. Nothing is backed up until this is solved.',
+      foreign:
+        'This storage holds the backups of another installation. You can restore them below as long as nothing is recorded here. Otherwise choose an empty directory for this installation.',
+    },
+    warnings: {
+      setup: 'Your data is not backed up yet.',
+      store: 'The backup storage is not available.',
+      failed: 'The last backup failed.',
+      late: 'The last successful backup is more than two days old.',
+    },
+    errors: {
+      STORE_UNAVAILABLE: () => 'The backup storage was not available',
+      STORAGE_FULL: () => 'The backup storage is full',
+      DATABASE_FAILED: () => 'The database could not be saved. The log of the server has the reason',
+      FILES_DAMAGED: (n: number) =>
+        `Files that are missing or damaged in the app: ${n}. Everything else was saved`,
+      INTERRUPTED: () => 'Interrupted because the app was stopped',
+      FAILED: () => 'Failed. The log of the server has the reason',
+    } as Record<BackupError, (n: number) => string>,
+    setUp: 'Set up backup',
+    confirm:
+      'The app will use the connected storage for a backup every night. If it is a network drive, make sure that it is connected right now.',
+    confirmAgain:
+      'This storage was not used for your backups yet, or the network drive is not connected. Only go on if you want to start with an empty storage.',
+    confirmed: 'Start backup',
+    now: 'Back up now',
+    savingDatabase: 'Saving the database …',
+    savingFiles: (done: number, total: number) => `Checking and copying files: ${done} of ${total}`,
+    leave: 'You can go on working or leave this page.',
+    last: 'Last successful backup',
+    never: 'none yet',
+    planned: 'Automatic',
+    daily: (time: string) => `every night at ${time} (German time)`,
+    copies: 'Saved states',
+    copiesHint:
+      'A download contains the database and all receipts as one .tar file. Keep it safe, it contains names and addresses.',
+    download: 'Download',
+    restore: 'Restore',
+    restoreTitle: (time: string) => `Restore the state of ${time}?`,
+    restoreText:
+      'All records, settings and logins go back to this state. Whatever was entered or changed since then disappears from the app. Afterwards you sign in again with the password of that time.',
+    restoreSafety:
+      'The app saves the current state first. You find it at the top of this list afterwards and can go back to it.',
+    restoreForeign:
+      'This installation is replaced by the other one, including the account you have just created.',
+    understood: 'I have understood this',
+    restoringTitle: (time: string) => `Restoring the state of ${time}`,
+    steps: {
+      safety: 'Check the backup and save the current state',
+      database: 'Restore the database',
+      files: 'Check and restore the files',
+    },
+    fileCount: (done: number, total: number) => `${done} of ${total}`,
+    restoringHint:
+      'The app is locked until this is done. You can close this page, the work goes on on the server.',
+    restored: 'Restored',
+    restoredText: (time: string) =>
+      `The app is back at the state of ${time}. Please sign in again with the password of that time.`,
+    filesLost: (n: number) => `Files that the backup does not contain or only damaged: ${n}.`,
+    restoreFailed: 'Not restored',
+    restoreErrors: {
+      SAFETY_FAILED:
+        'The current state could not be saved first, so nothing was changed. The log of the server has the reason.',
+      DAMAGED: 'This saved state is damaged, so nothing was changed. Choose an older one.',
+      NEWER_VERSION:
+        'This saved state comes from a newer version of the app, so nothing was changed. Update the app first.',
+      INTERRUPTED: 'The app was stopped, so nothing was changed.',
+      FAILED: 'That did not work. Nothing was changed. The log of the server has the reason.',
+      INCOMPLETE:
+        'The database is restored, but not everything after it worked. Restore the same state once more. The log of the server has the reason.',
+    } as Record<RestoreError, string>,
+    goOn: 'Go on',
+    hint: 'Kept are 7 days, 4 weeks and 12 months. The backups contain names and addresses and are not encrypted. A backup on the same server does not help if that server is lost.',
+    history: 'Last backups',
+    successful: 'Successful',
+    files: (total: number, copied: number) => `${total} files, ${copied} new`,
+    manual: 'started by hand',
   },
   install: {
     title: 'App on your home screen',
@@ -497,6 +586,12 @@ export const en = {
     DATE_ORDER: 'The dates are not in the right order.',
     LINK_UNKNOWN: 'No link to a Vinted or eBay listing was found in this text. Please copy the full link.',
     PHOTO_NOT_SAVED: 'Everything is saved except the photo of the listing. You can add it under files.',
+    BACKUP_GONE: 'This saved state no longer exists. Please reload the page.',
+    BACKUP_NOT_EMPTY:
+      'This installation already contains records. They would be lost, so it is not possible here.',
+    BACKUP_RUNNING: 'A backup is running right now. Please try again when it is finished.',
+    RESTORING: 'A backup is being restored right now. Please wait a moment.',
+    BACKUP_STORE: 'The state of the storage has changed. Please reload the page.',
     AMOUNT_MISSING: 'Please enter the amount.',
     VAT_TOO_HIGH: 'The deductible VAT must be lower than the amount paid.',
     EXPENSE_CANCELLED: 'This expense is cancelled and cannot be changed.',
@@ -558,6 +653,96 @@ export const de: typeof en = {
     variants: 'Diese Anzeige hat mehrere Varianten. Wähle deine bei eBay aus und kopiere den Link erneut.',
     ebay_not_set_up: 'Das Auslesen von eBay-Links ist auf diesem Server noch nicht eingerichtet.',
     ebay_login: 'eBay hat die Zugangsdaten dieses Servers nicht akzeptiert.',
+  },
+  backup: {
+    title: 'Datensicherung',
+    toSettings: 'Zu den Einstellungen',
+    stores: {
+      off: 'Die Datensicherung ist in dieser Umgebung ausgeschaltet.',
+      unmounted:
+        'Es ist kein Speicher für Sicherungen verbunden. Wer den Server betreut, muss in der compose.yaml das Verzeichnis /backup ergänzen. Die aktuelle compose.yaml enthält es schon.',
+      unwritable:
+        'Die App darf nicht in den Speicher für Sicherungen schreiben. Wer den Server betreut, muss dem Benutzer 1000 Schreibrechte geben.',
+      new: 'Die Datensicherung ist noch nicht eingerichtet. Bis dahin wird nichts gesichert.',
+      missing:
+        'Der Speicher für Sicherungen ist nicht verbunden, oder seine Markierungsdatei fehlt. Bis das gelöst ist, wird nichts gesichert.',
+      foreign:
+        'In diesem Speicher liegen Sicherungen einer anderen Installation. Du kannst sie unten wiederherstellen, solange hier noch nichts eingetragen ist. Sonst wähle für diese Installation ein leeres Verzeichnis.',
+    },
+    warnings: {
+      setup: 'Deine Daten werden noch nicht gesichert.',
+      store: 'Der Speicher für Sicherungen ist nicht erreichbar.',
+      failed: 'Die letzte Datensicherung ist fehlgeschlagen.',
+      late: 'Die letzte erfolgreiche Datensicherung ist mehr als zwei Tage her.',
+    },
+    errors: {
+      STORE_UNAVAILABLE: () => 'Der Speicher war nicht erreichbar',
+      STORAGE_FULL: () => 'Der Speicher ist voll',
+      DATABASE_FAILED: () =>
+        'Die Datenbank konnte nicht gesichert werden. Der Grund steht im Protokoll des Servers',
+      FILES_DAMAGED: (n) =>
+        `Dateien, die in der App fehlen oder beschädigt sind: ${n}. Alles andere wurde gesichert`,
+      INTERRUPTED: () => 'Abgebrochen, weil die App beendet wurde',
+      FAILED: () => 'Fehlgeschlagen. Der Grund steht im Protokoll des Servers',
+    },
+    setUp: 'Datensicherung einrichten',
+    confirm:
+      'Die App sichert ab jetzt jede Nacht in den verbundenen Speicher. Wenn das ein Netzlaufwerk ist, prüfe bitte, dass es gerade verbunden ist.',
+    confirmAgain:
+      'Dieser Speicher wurde noch nicht für deine Sicherungen benutzt, oder das Netzlaufwerk ist nicht verbunden. Mach nur weiter, wenn du mit einem leeren Speicher neu anfangen willst.',
+    confirmed: 'Sicherung starten',
+    now: 'Jetzt sichern',
+    savingDatabase: 'Die Datenbank wird gesichert …',
+    savingFiles: (done, total) => `Dateien werden geprüft und kopiert: ${done} von ${total}`,
+    leave: 'Du kannst weiterarbeiten oder die Seite verlassen.',
+    last: 'Letzte erfolgreiche Sicherung',
+    never: 'noch keine',
+    planned: 'Automatisch',
+    daily: (time) => `jede Nacht um ${time} Uhr`,
+    copies: 'Gespeicherte Stände',
+    copiesHint:
+      'Ein Download enthält die Datenbank und alle Belege als eine .tar-Datei. Bewahre sie sicher auf, sie enthält Namen und Anschriften.',
+    download: 'Herunterladen',
+    restore: 'Wiederherstellen',
+    restoreTitle: (time) => `Stand vom ${time} wiederherstellen?`,
+    restoreText:
+      'Alle Einträge, Einstellungen und Anmeldungen gehen auf diesen Stand zurück. Was seitdem eingetragen oder geändert wurde, verschwindet aus der App. Danach meldest du dich neu an, mit dem Passwort von damals.',
+    restoreSafety:
+      'Die App sichert vorher den jetzigen Stand. Du findest ihn danach ganz oben in dieser Liste und kannst zu ihm zurück.',
+    restoreForeign:
+      'Diese Installation wird durch die andere ersetzt, auch das Konto, das du gerade angelegt hast.',
+    understood: 'Das habe ich verstanden',
+    restoringTitle: (time) => `Stand vom ${time} wird wiederhergestellt`,
+    steps: {
+      safety: 'Sicherung prüfen und jetzigen Stand sichern',
+      database: 'Datenbank wiederherstellen',
+      files: 'Dateien prüfen und wiederherstellen',
+    },
+    fileCount: (done, total) => `${done} von ${total}`,
+    restoringHint:
+      'Die App ist gesperrt, bis das erledigt ist. Du kannst die Seite schließen, auf dem Server geht es weiter.',
+    restored: 'Wiederhergestellt',
+    restoredText: (time) =>
+      `Die App ist wieder auf dem Stand vom ${time}. Bitte melde dich neu an, mit dem Passwort von damals.`,
+    filesLost: (n) => `Dateien, die in der Sicherung fehlen oder beschädigt sind: ${n}.`,
+    restoreFailed: 'Nicht wiederhergestellt',
+    restoreErrors: {
+      SAFETY_FAILED:
+        'Der jetzige Stand konnte nicht gesichert werden. Deshalb wurde nichts geändert. Der Grund steht im Protokoll des Servers.',
+      DAMAGED: 'Dieser Stand ist beschädigt. Deshalb wurde nichts geändert. Wähle einen älteren.',
+      NEWER_VERSION:
+        'Dieser Stand stammt aus einer neueren Version der App. Deshalb wurde nichts geändert. Aktualisiere zuerst die App.',
+      INTERRUPTED: 'Die App wurde beendet. Es wurde nichts geändert.',
+      FAILED: 'Das hat nicht geklappt. Es wurde nichts geändert. Der Grund steht im Protokoll des Servers.',
+      INCOMPLETE:
+        'Die Datenbank ist wiederhergestellt, aber danach hat nicht alles geklappt. Stelle denselben Stand noch einmal wieder her. Der Grund steht im Protokoll des Servers.',
+    },
+    goOn: 'Weiter',
+    hint: 'Aufbewahrt werden 7 Tage, 4 Wochen und 12 Monate. Die Sicherungen enthalten Namen und Anschriften und sind nicht verschlüsselt. Eine Sicherung auf demselben Server hilft nicht, wenn dieser Server verloren geht.',
+    history: 'Letzte Sicherungen',
+    successful: 'Erfolgreich',
+    files: (total, copied) => `${total} Dateien, davon ${copied} neu`,
+    manual: 'von Hand gestartet',
   },
   install: {
     title: 'App auf dem Startbildschirm',
@@ -938,6 +1123,12 @@ export const de: typeof en = {
       'Darin wurde kein Link zu einer Anzeige bei Vinted oder eBay gefunden. Bitte kopiere den vollständigen Link.',
     PHOTO_NOT_SAVED:
       'Alles ist gespeichert, nur das Foto der Anzeige nicht. Du kannst es unter „Dateien“ hinzufügen.',
+    BACKUP_GONE: 'Diesen Stand gibt es nicht mehr. Bitte lade die Seite neu.',
+    BACKUP_NOT_EMPTY:
+      'In dieser Installation ist schon etwas eingetragen. Das ginge verloren, deshalb ist es hier nicht möglich.',
+    BACKUP_RUNNING: 'Gerade läuft eine Sicherung. Bitte versuche es danach noch einmal.',
+    RESTORING: 'Gerade wird eine Sicherung wiederhergestellt. Bitte warte einen Moment.',
+    BACKUP_STORE: 'Der Zustand des Speichers hat sich geändert. Bitte lade die Seite neu.',
     AMOUNT_MISSING: 'Bitte gib den Betrag ein.',
     VAT_TOO_HIGH: 'Die abziehbare Vorsteuer muss niedriger sein als der bezahlte Betrag.',
     EXPENSE_CANCELLED: 'Diese Ausgabe ist storniert und kann nicht geändert werden.',

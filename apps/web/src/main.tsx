@@ -36,13 +36,14 @@ import {
   Table2,
   TriangleAlert,
 } from 'lucide-react'
-import { StrictMode, Suspense } from 'react'
+import { StrictMode, Suspense, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ApiError, queries } from './api.ts'
 import { I18nProvider, useI18n } from './i18n.tsx'
 import { prepareApp, UpdateNotice } from './install.tsx'
 import { LoginPage, PasskeyRequiredPage, SetupPage } from './pages/login.tsx'
 import { OverviewPage } from './pages/overview.tsx'
+import { RestorePage } from './pages/restore.tsx'
 import { EnrollPage } from './pages/second-factor.tsx'
 import { SettingsPage } from './pages/settings.tsx'
 import { EditExpensePage, ExpensePage, ExpensesPage, NewExpensePage } from './records/expenses.tsx'
@@ -142,6 +143,12 @@ type SaleFilters = {
 function Gate() {
   const status = useQuery(queries.status)
   const me = useQuery(queries.me)
+  const { data } = useQuery(queries.restore)
+  const restore = data?.restore
+  // The result stays on the screen only where the work was watched.
+  const [watched, setWatched] = useState(false)
+  if (restore?.active && !watched) setWatched(true)
+  if (restore && (restore.active || watched)) return <RestorePage restore={restore} />
   const error = status.error ?? me.error
   if (error) return <LoadError error={error} retry={() => Promise.all([status.refetch(), me.refetch()])} />
   if (!status.data || me.data === undefined) return <Loading />
